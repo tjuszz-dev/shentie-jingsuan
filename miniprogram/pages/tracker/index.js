@@ -132,5 +132,16 @@ Page({
       if (!t.dayOverrides) t.dayOverrides = {};
       t.dayOverrides[today] = 'WORK';
     });
+  },
+  onShareAppMessage() {
+    return {
+      title: '上海地铁通勤计次票精算与刷错动态重算工具',
+      path: '/pages/calc/index'
+    };
+  },
+  onShareTimeline() {
+    return {
+      title: '上海地铁新规计次票精算器：刷错码/请假一键重算最优方案'
+    };
   }
 });

@@ -11,5 +11,16 @@ Page({
         }
       }
     });
+  },
+  onShareAppMessage() {
+    return {
+      title: '2026上海地铁新票价阶梯与计次票省钱精算器',
+      path: '/pages/calc/index'
+    };
+  },
+  onShareTimeline() {
+    return {
+      title: '2026上海地铁新票价阶梯与计次票省钱精算器'
+    };
   }
 });

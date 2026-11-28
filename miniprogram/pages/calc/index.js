@@ -136,15 +136,22 @@ Page({
     this.updateAndSave(p => { p.qrPromo = v; });
   },
   onCopyShareReport() {
+    const text = this.data.result.shareText || '';
     wx.setClipboardData({
-      data: this.data.result.shareText || '',
-      success: () => wx.showToast({ title: '省钱战报已复制', icon: 'success' })
+      data: text,
+      success: () => wx.showToast({ title: '省钱战报已复制', icon: 'success' }),
+      fail: () => wx.showModal({ title: '省钱战报（可长按复制）', content: text, showCancel: false })
     });
   },
   onShareAppMessage() {
     return {
       title: `${this.data.profile.homeStation}⇄${this.data.profile.workStation}：${this.data.result.headline}`,
       path: '/pages/calc/index'
+    };
+  },
+  onShareTimeline() {
+    return {
+      title: `上海地铁新规计次票精算：${this.data.profile.homeStation}⇄${this.data.profile.workStation} ${this.data.result.headline}`
     };
   },
 

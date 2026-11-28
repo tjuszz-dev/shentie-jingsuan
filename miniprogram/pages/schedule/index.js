@@ -62,9 +62,22 @@ Page({
       `${r.headline}（最优 ${r.optimalComboTotal} 元 vs 纯普通码 ${r.pureNormalTotal} 元）`,
       ...r.recPasses.map(p => `第${p.passNumber}张：${p.activateDate} 启用 ${p.tierRides}次票(${p.price}元)，至 ${p.expiryDate} 用 ${p.usedRides}次`)
     ];
+    const copyText = lines.join('\n');
     wx.setClipboardData({
-      data: lines.join('\n'),
-      success: () => wx.showToast({ title: '已复制到剪贴板', icon: 'success' })
+      data: copyText,
+      success: () => wx.showToast({ title: '已复制到剪贴板', icon: 'success' }),
+      fail: () => wx.showModal({ title: '方案摘要（可长按复制）', content: copyText, showCancel: false })
     });
+  },
+  onShareAppMessage() {
+    return {
+      title: '上海地铁通勤计次票逐日刷码排期日历',
+      path: '/pages/calc/index'
+    };
+  },
+  onShareTimeline() {
+    return {
+      title: '上海地铁新规计次票与满90打9折最优排期计算器'
+    };
   }
 });
