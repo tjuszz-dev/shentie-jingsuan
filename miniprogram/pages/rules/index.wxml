@@ -1,0 +1,16 @@
+<view class="container">
+  <view class="card">
+    <view class="section-title">上海地铁新票价与优惠速查</view>
+    <view class="rule-p">• 里程阶梯（2026年12月1日起实施）：0~4km 3元；4~8km 4元；8~12km 5元；12~16km 6元；16~23km 7元；23~30km 8元；30~40km 9元；40~50km 10元；50km以上每15km+1元。</view>
+    <view class="rule-p">• 普通乘车满额优惠：同一支付渠道每自然月累计满 90 元后，后续行程享 9 折（次月清零重计）。</view>
+    <view class="rule-p">• 轨道交通计次票四档：35次190元（5.43元/次）、45次210元（4.67元/次）、60次270元（4.50元/次）、90次390元（4.33元/次）。</view>
+    <view class="rule-p">• 激活与切换：购后7个自然日内须手动激活，自激活当日及之后30个自然日内有效。在大都会「乘车」页底部可手动切换「轨道交通计次票码」与「普通单人码」，不会自动混扣。</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">隐私与免责声明</view>
+    <view class="rule-p">• 纯本地计算：本小程序所有路线配置与跟票记录仅保存在微信本地缓存（Storage），不上传任何服务器，不收集手机号或定位信息。</view>
+    <view class="rule-p">• 免责声明：本工具为独立便民测算工具，非上海申通地铁官方出品，实际扣费与次票有效期请以官方闸机及 App 显示为准。</view>
+    <view class="wipe-btn" bindtap="onWipeAll">清除全部本地数据并重置</view>
+  </view>
+</view>

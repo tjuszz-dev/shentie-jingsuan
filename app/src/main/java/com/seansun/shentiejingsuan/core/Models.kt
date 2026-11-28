@@ -1,0 +1,248 @@
+package com.seansun.shentiejingsuan.core
+
+import kotlinx.serialization.Serializable
+import java.time.LocalDate
+import java.time.LocalTime
+
+@Serializable
+data class PassTier(
+    val rides: Int,
+    val priceYuan: Int
+) {
+    val unitPrice: Double get() = priceYuan.toDouble() / rides
+}
+
+val SHANGHAI_PASS_TIERS = listOf(
+    PassTier(35, 190),
+    PassTier(45, 210),
+    PassTier(60, 270),
+    PassTier(90, 390)
+)
+
+@Serializable
+enum class PassChannel(val label: String, val passBadge: String, val qrBadge: String, val switchTip: String) {
+    METRO_DADUHUI(
+        label = "Metro大都会 App（同App切码）",
+        passBadge = "大都会·计次票码",
+        qrBadge = "大都会·普通乘车码(单人票)",
+        switchTip = "进站前在「乘车」页底部核对当前是「计次票码」还是「单人票普通码」"
+    ),
+    UNIONPAY_NFC(
+        label = "银联手机Pay NFC + 大都会普通码",
+        passBadge = "银联手机Pay (NFC刷卡)",
+        qrBadge = "Metro大都会·普通乘车码",
+        switchTip = "用次票直接刷手机NFC，刷普通码打开大都会扫码，物理隔离不易混扣"
+    )
+}
+
+@Serializable
+enum class WorkScheduleMode(val title: String, val subtitle: String) {
+    LEGAL_WITH_MAKEUP("标准法定作息（含调休补班）", "周末双休，法定节假日放假，国家公布的调休周末正常上班"),
+    LEGAL_NO_MAKEUP("双休不补班（外企/弹性）", "周六周日固定休息，法定节假日放假，调休周末也不上班"),
+    SINGLE_SUNDAY_OFF("单休制（周日休）", "周一至周六上班，周日及法定节假日休息")
+}
+
+@Serializable
+enum class BusTransferMode(val legsPerDay: Int, val title: String, val desc: String) {
+    NONE(0, "无公交换乘", "纯地铁进出站"),
+    ONE_WAY(1, "单程接驳公交 (-1元/天)", "早或晚单程120分钟内公交换乘地铁（普通卡减1元，次票不享）"),
+    ROUND_TRIP(2, "早晚往返接驳公交 (-2元/天)", "早晚均公交+地铁联乘（普通卡每天省2元，次票不享）")
+}
+
+@Serializable
+enum class ErrandTriggerMode(val title: String) {
+    WEEKLY_FIXED_DAYS("按每周固定星期几"),
+    EVERY_N_WORKDAYS("每隔 N 个工作日顺路去一次"),
+    STOCK_REPLENISH("按消耗品库存触发（如鲜奶/日用品）")
+}
+
+@Serializable
+data class SideTripConfig(
+    val enabled: Boolean = false,
+    val workdayStopEnabled: Boolean = true,
+    val workdayStopName: String = "真如",
+    val workdayStopLabel: String = "顺路停留",
+    val fareWorkToStop: Int = 4,
+    val fareStopToHome: Int = 7,
+    val triggerMode: ErrandTriggerMode = ErrandTriggerMode.WEEKLY_FIXED_DAYS,
+    val fixedWeekdays: Set<Int> = setOf(2, 4),
+    val everyNWorkdays: Int = 4,
+    val weekendTripEnabled: Boolean = false,
+    val weekendDestName: String = "陈翔公路",
+    val weekendDestLabel: String = "周末短途",
+    val fareHomeToWeekendDest: Int = 5,
+    val everyOtherSundayOnly: Boolean = false,
+    val dailyConsumeUnits: Int = 3,
+    val buyUnitsPerTrip: Int = 16,
+    val currentStockUnits: Int = 8,
+    val weekendLowStockThreshold: Int = 5
+)
+
+@Serializable
+data class CommuteProfile(
+    val homeStation: String = "白银路",
+    val workStation: String = "陕西南路",
+    val routeHint: String = "11号线 → 交通大学换10号线（约29.7km）",
+    val fareCommute: Int = 8,
+    val workScheduleMode: WorkScheduleMode = WorkScheduleMode.LEGAL_WITH_MAKEUP,
+    val passChannel: PassChannel = PassChannel.METRO_DADUHUI,
+    // 第一性原理增强 1：公交换乘 1 元机会成本
+    val busTransferMode: BusTransferMode = BusTransferMode.NONE,
+    // 第一性原理增强 5：普通码支付渠道乘车券均减金额（元/趟，如 0 / 0.5 / 1.0 / 2.0）
+    val qrPromoDiscountYuan: Double = 0.0,
+    val commuteAmTime: String = "08:00",
+    val commutePmTime: String = "18:00",
+    val weekendGoTime: String = "10:00",
+    val weekendBackTime: String = "11:00",
+    val planStartDate: String = "2026-12-01",
+    val planEndDate: String = "2027-12-31",
+    val sideTrip: SideTripConfig = SideTripConfig(),
+    val remindersEnabled: Boolean = false,
+    val privacyAccepted: Boolean = false
+)
+
+@Serializable
+enum class DayWorkOverride {
+    DEFAULT,
+    FORCE_WORKDAY,
+    FORCE_REST
+}
+
+@Serializable
+data class ActivePassRecord(
+    val passNumber: Int = 1,
+    val tierRides: Int = 45,
+    val priceYuan: Int = 210,
+    val isActivated: Boolean = true,
+    val activatedDate: String = "2026-12-01",
+    val expiryDate: String = "2026-12-31",
+    val remainingRides: Int = 45,
+    val purchasedDate: String = "2026-12-01"
+) {
+    fun isUsableOn(date: LocalDate): Boolean {
+        if (!isActivated || remainingRides <= 0) return false
+        return !date.isAfter(LocalDate.parse(expiryDate))
+    }
+}
+
+@Serializable
+data class AdjustmentLog(
+    val time: String,
+    val title: String,
+    val impactNote: String
+)
+
+@Serializable
+data class UserTrackerState(
+    val hasActivePass: Boolean = false,
+    val activePass: ActivePassRecord? = null,
+    val sunkPassCostYuan: Int = 0,
+    val sunkNormalCostYuan: Double = 0.0,
+    val dayWorkOverrides: Map<String, DayWorkOverride> = emptyMap(),
+    val logs: List<AdjustmentLog> = emptyList()
+)
+
+enum class TripKind {
+    AM_COMMUTE,
+    PM_COMMUTE,
+    WORK_TO_STOP,
+    STOP_TO_HOME,
+    WEEKEND_GO,
+    WEEKEND_BACK
+}
+
+enum class PayChoice {
+    PASS,
+    NORMAL_QR
+}
+
+data class PlannedTrip(
+    val index: Int,
+    val date: LocalDate,
+    val time: LocalTime,
+    val kind: TripKind,
+    val fromStation: String,
+    val toStation: String,
+    val label: String,
+    val fareYuan: Int,
+    val effectiveQrCost: Double = fareYuan.toDouble(), // 扣除公交联乘1元及乘车券后的真实普通码机会成本
+    val hasBusTransferDiscount: Boolean = false,
+    val payChoice: PayChoice = PayChoice.NORMAL_QR,
+    val passNumber: Int? = null,
+    val passRemainingAfter: Int? = null,
+    val triggersNewPass: RecommendedPass? = null,
+    val isIntentionalSkipPass: Boolean = false
+)
+
+data class RecommendedPass(
+    val passNumber: Int,
+    val tierRides: Int,
+    val priceYuan: Int,
+    val isCurrentOwned: Boolean,
+    val activateDate: LocalDate,
+    val lastUsedDate: LocalDate,
+    val expiryDate: LocalDate,
+    val usedRides: Int,
+    val savedVsNormalYuan: Double,
+    val holidayZeroWasteNote: String? = null // 跨长假零损耗卡点提示
+)
+
+/**
+ * 第一性原理增强 2 & 3：当前持有计次票的「回本进度 + 临期清仓反转 + 突发退票止损」全景诊断
+ */
+data class ActivePassDiagnostics(
+    val usedSoFar: Int,
+    val breakEvenRides: Int,
+    val isBreakEvenReached: Boolean,
+    val currentNetEarnedYuan: Int,
+    val scheduledTripsBeforeExpiry: Int,
+    val surplusWastedRides: Int,         // >0 时触发 180° 临期清仓反转提醒
+    val refundableYuanToday: Int,        // 今日申请退票官方可退金额 = max(0, 购票款 - 已乘原价累计)
+    val netGainIfRefundToday: Double,    // >5 元时强烈建议动用年度退票权止损
+    val recommendRefundStopLoss: Boolean,
+    val refundAdviceText: String
+)
+
+data class DaySchedule(
+    val date: LocalDate,
+    val isWorkday: Boolean,
+    val isHolidayOrMakeupNote: String?,
+    val hasStopErrand: Boolean,
+    val hasWeekendErrand: Boolean,
+    val trips: List<PlannedTrip>
+)
+
+data class MonthSummaryRow(
+    val yearMonth: String,
+    val workdayCount: Int,
+    val tripCount: Int,
+    val passCostYuan: Int,
+    val normalQrCostYuan: Double,
+    val comboTotalYuan: Double,
+    val pureNormalTotalYuan: Double
+)
+
+data class PlanComparisonResult(
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val totalDays: Int,
+    val workdayCount: Int,
+    val totalTrips: Int,
+    val pureNormalTotalYuan: Double,
+    val optimalComboTotalYuan: Double,
+    val futureComboCostYuan: Double,
+    val totalSavedYuan: Double,
+    val monthlyAvgSavedYuan: Double,
+    val recommendPass: Boolean,
+    val headlineAdvice: String,
+    val subAdvice: String,
+    val recommendedPasses: List<RecommendedPass>,
+    val days: List<DaySchedule>,
+    val trips: List<PlannedTrip>,
+    val monthRows: List<MonthSummaryRow>,
+    val intentionalSkipCount: Int,
+    val totalHolidayZeroWasteDays: Int,
+    val holidayInsights: List<String>,
+    val activeDiagnostics: ActivePassDiagnostics?,
+    val shareReportText: String
+)

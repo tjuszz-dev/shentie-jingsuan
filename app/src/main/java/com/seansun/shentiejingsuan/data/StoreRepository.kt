@@ -1,0 +1,269 @@
+package com.seansun.shentiejingsuan.data
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.seansun.shentiejingsuan.core.ActivePassRecord
+import com.seansun.shentiejingsuan.core.AdjustmentLog
+import com.seansun.shentiejingsuan.core.CommuteProfile
+import com.seansun.shentiejingsuan.core.DayWorkOverride
+import com.seansun.shentiejingsuan.core.PayChoice
+import com.seansun.shentiejingsuan.core.PlanComparisonResult
+import com.seansun.shentiejingsuan.core.UserTrackerState
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+
+private val Context.store by preferencesDataStore(name = "shentie_jingsuan_store")
+
+class StoreRepository(private val appContext: Context) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    private val keyProfile = stringPreferencesKey("commute_profile_v1")
+    private val keyTracker = stringPreferencesKey("tracker_state_v1")
+
+    val profileFlow: Flow<CommuteProfile> = appContext.store.data.map { p ->
+        p[keyProfile]?.let { runCatching { json.decodeFromString<CommuteProfile>(it) }.getOrNull() }
+            ?: CommuteProfile()
+    }
+
+    val trackerFlow: Flow<UserTrackerState> = appContext.store.data.map { p ->
+        p[keyTracker]?.let { runCatching { json.decodeFromString<UserTrackerState>(it) }.getOrNull() }
+            ?: UserTrackerState()
+    }
+
+    suspend fun snapshot(): Pair<CommuteProfile, UserTrackerState> =
+        profileFlow.first() to trackerFlow.first()
+
+    suspend fun updateProfile(transform: (CommuteProfile) -> CommuteProfile) {
+        appContext.store.edit { p ->
+            val cur = p[keyProfile]?.let { runCatching { json.decodeFromString<CommuteProfile>(it) }.getOrNull() }
+                ?: CommuteProfile()
+            p[keyProfile] = json.encodeToString(transform(cur))
+        }
+    }
+
+    suspend fun updateTracker(transform: (UserTrackerState) -> UserTrackerState) {
+        appContext.store.edit { p ->
+            val cur = p[keyTracker]?.let { runCatching { json.decodeFromString<UserTrackerState>(it) }.getOrNull() }
+                ?: UserTrackerState()
+            p[keyTracker] = json.encodeToString(transform(cur))
+        }
+    }
+
+    suspend fun wipeAllData() {
+        appContext.store.edit { it.clear() }
+    }
+
+    private fun stamp(): String =
+        LocalDateTime.now().format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
+
+    private fun addLog(logs: List<AdjustmentLog>, title: String, note: String): List<AdjustmentLog> =
+        (listOf(AdjustmentLog(stamp(), title, note)) + logs).take(50)
+
+    /**
+     * 错刷纠偏 1：本该刷普通码却刷成了计次票，或临时坐了计划外地铁 -> 计次票余次 -1，立即重算后续方案
+     */
+    suspend fun recordExtraPassSwipe(reason: String = "错刷计次票 / 临时乘车") {
+        updateTracker { st ->
+            val p = st.activePass ?: return@updateTracker st
+            val nextRem = (p.remainingRides - 1).coerceAtLeast(0)
+            st.copy(
+                activePass = p.copy(remainingRides = nextRem),
+                logs = addLog(st.logs, "$reason（余次 -1）", "当前第 ${p.passNumber} 张剩 $nextRem/${p.tierRides} 次，已自动重算后续混刷与续票节点")
+            )
+        }
+    }
+
+    /**
+     * 错刷纠偏 2：本该用计次票却误刷了普通乘车码 -> 记入普通码花费，保留次票余次覆盖后续行程
+     */
+    suspend fun recordAccidentalNormalSwipe(farePaid: Int) {
+        updateTracker { st ->
+            val p = st.activePass
+            val remNote = if (p != null) "次票余次保留为 ${p.remainingRides} 次，已自动用于抵扣后续行程" else "已记入普通码支出"
+            st.copy(
+                sunkNormalCostYuan = st.sunkNormalCostYuan + farePaid,
+                logs = addLog(st.logs, "误刷普通码（支出 ${farePaid} 元）", remNote)
+            )
+        }
+    }
+
+    /**
+     * 正常完成一趟计次票行程扣减
+     */
+    suspend fun consumeOnePassRide(routeLabel: String) {
+        updateTracker { st ->
+            val p = st.activePass ?: return@updateTracker st
+            val nextRem = (p.remainingRides - 1).coerceAtLeast(0)
+            st.copy(
+                activePass = p.copy(remainingRides = nextRem),
+                logs = addLog(st.logs, "乘车扣减 1 次（$routeLabel）", "剩余 $nextRem/${p.tierRides} 次")
+            )
+        }
+    }
+
+    /**
+     * 直接校准当前计次票剩余次数与到期日（对齐大都会/云闪付 App 真实显示）
+     */
+    suspend fun calibrateActivePass(
+        tierRides: Int,
+        priceYuan: Int,
+        remainingRides: Int,
+        activatedDate: LocalDate,
+        expiryDate: LocalDate,
+        isActivated: Boolean = true
+    ) {
+        updateTracker { st ->
+            val num = st.activePass?.passNumber ?: 1
+            val rec = ActivePassRecord(
+                passNumber = num,
+                tierRides = tierRides,
+                priceYuan = priceYuan,
+                isActivated = isActivated,
+                activatedDate = activatedDate.toString(),
+                expiryDate = expiryDate.toString(),
+                remainingRides = remainingRides.coerceIn(0, tierRides),
+                purchasedDate = activatedDate.toString()
+            )
+            st.copy(
+                hasActivePass = true,
+                activePass = rec,
+                logs = addLog(st.logs, "校准当前计次票状态", "${tierRides}次票 · 剩 $remainingRides 次 · ${expiryDate} 到期")
+            )
+        }
+    }
+
+    suspend fun buyAndActivateNewPass(tierRides: Int, priceYuan: Int, activateDate: LocalDate) {
+        updateTracker { st ->
+            val prevCost = if (st.hasActivePass && st.activePass != null) st.activePass.priceYuan else 0
+            val nextNum = (st.activePass?.passNumber ?: 0) + 1
+            val exp = activateDate.plusDays(30)
+            val rec = ActivePassRecord(
+                passNumber = nextNum,
+                tierRides = tierRides,
+                priceYuan = priceYuan,
+                isActivated = true,
+                activatedDate = activateDate.toString(),
+                expiryDate = exp.toString(),
+                remainingRides = tierRides,
+                purchasedDate = activateDate.toString()
+            )
+            st.copy(
+                hasActivePass = true,
+                activePass = rec,
+                sunkPassCostYuan = st.sunkPassCostYuan + prevCost,
+                logs = addLog(st.logs, "新购并激活第 $nextNum 张 $tierRides 次票", "花费 $priceYuan 元，有效期至 $exp")
+            )
+        }
+    }
+
+    suspend fun clearActivePass() {
+        updateTracker { st ->
+            st.copy(
+                hasActivePass = false,
+                activePass = null,
+                logs = addLog(st.logs, "设为当前暂无计次票", "从零重新规划购票日期")
+            )
+        }
+    }
+
+    suspend fun setDayOverride(date: LocalDate, override: DayWorkOverride) {
+        updateTracker { st ->
+            val k = date.toString()
+            val map = if (override == DayWorkOverride.DEFAULT) st.dayWorkOverrides - k else st.dayWorkOverrides + (k to override)
+            val txt = when (override) {
+                DayWorkOverride.DEFAULT -> "恢复默认作息"
+                DayWorkOverride.FORCE_WORKDAY -> "标记为临时加班通勤"
+                DayWorkOverride.FORCE_REST -> "标记为请假/居家不通勤"
+            }
+            st.copy(
+                dayWorkOverrides = map,
+                logs = addLog(st.logs, "$k $txt", "后续计次票周期已联动重算")
+            )
+        }
+    }
+}
+
+object IcsShareHelper {
+    private val fmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
+
+    fun exportScheduleIcs(context: Context, profile: CommuteProfile, result: PlanComparisonResult): Result<File> = runCatching {
+        val lines = ArrayList<String>(result.trips.size * 14 + 20)
+        lines += listOf(
+            "BEGIN:VCALENDAR",
+            "VERSION:2.0",
+            "PRODID:-//ShenTieJingSuan//CN",
+            "CALSCALE:GREGORIAN",
+            "METHOD:PUBLISH",
+            "X-WR-CALNAME:申铁精算·通勤刷码方案",
+            "X-WR-TIMEZONE:Asia/Shanghai"
+        )
+        for (t in result.trips) {
+            val st = LocalDateTime.of(t.date, t.time)
+            val en = st.plusMinutes(5)
+            val badge = if (t.payChoice == PayChoice.PASS) profile.passChannel.passBadge else profile.passChannel.qrBadge
+            val buyPrefix = t.triggersNewPass?.let { "【买并激活${it.tierRides}次票(${it.priceYuan}元)】" } ?: ""
+            val skipPrefix = if (t.isIntentionalSkipPass) "【注意切普通码】" else ""
+            val summary = "$buyPrefix$skipPrefix${t.fromStation}→${t.toStation}｜$badge"
+            val desc = buildString {
+                if (t.triggersNewPass != null) {
+                    appendLine("进站前请确认上一张次票已用完或到期，购买并激活 ${t.triggersNewPass.tierRides} 次票（${t.triggersNewPass.priceYuan} 元），预计有效期至 ${t.triggersNewPass.expiryDate}。")
+                }
+                if (t.isIntentionalSkipPass) {
+                    appendLine("本趟票价较低（${t.fareYuan}元），主动切回普通乘车码支付，将计次票留给高价通勤更省钱！")
+                }
+                appendLine("乘车方式：$badge（标准单程 ${t.fareYuan} 元）")
+                append(profile.passChannel.switchTip)
+            }
+            lines += listOf(
+                "BEGIN:VEVENT",
+                "UID:stjs-${t.date}-${t.index}@shentiejingsuan",
+                "DTSTAMP:20261128T120000Z",
+                "DTSTART;TZID=Asia/Shanghai:${st.format(fmt)}",
+                "DTEND;TZID=Asia/Shanghai:${en.format(fmt)}",
+                "TRANSP:TRANSPARENT",
+                "SUMMARY:${esc(summary)}",
+                "DESCRIPTION:${esc(desc)}",
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                "DESCRIPTION:${esc(summary)}",
+                "TRIGGER:PT0M",
+                "END:VALARM",
+                "END:VEVENT"
+            )
+        }
+        lines += "END:VCALENDAR"
+
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val file = File(dir, "申铁精算_通勤方案.ics")
+        file.writeText(lines.joinToString("\r\n") + "\r\n", Charsets.UTF_8)
+
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/calendar"
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(Intent.createChooser(intent, "导出日历文件 (.ics)").apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+        file
+    }
+
+    private fun esc(s: String): String =
+        s.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
+}

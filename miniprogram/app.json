@@ -1,0 +1,40 @@
+{
+  "pages": [
+    "pages/calc/index",
+    "pages/tracker/index",
+    "pages/schedule/index",
+    "pages/rules/index"
+  ],
+  "window": {
+    "navigationBarBackgroundColor": "#1D4ED8",
+    "navigationBarTitleText": "申铁精算",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#F8FAFC"
+  },
+  "tabBar": {
+    "color": "#64748B",
+    "selectedColor": "#1D4ED8",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/calc/index",
+        "text": "精算"
+      },
+      {
+        "pagePath": "pages/tracker/index",
+        "text": "跟票纠偏"
+      },
+      {
+        "pagePath": "pages/schedule/index",
+        "text": "排期月历"
+      },
+      {
+        "pagePath": "pages/rules/index",
+        "text": "新规说明"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

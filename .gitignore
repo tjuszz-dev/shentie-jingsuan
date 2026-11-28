@@ -1,0 +1,15 @@
+# Gradle & Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Protect private release signing keystore from public Git commits
+keystore/
+*.jks
+*.keystore
+*.apk
+*.aab

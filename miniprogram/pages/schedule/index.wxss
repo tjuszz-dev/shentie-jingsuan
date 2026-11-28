@@ -1,0 +1,7 @@
+.month-btn {
+  padding: 10rpx 24rpx; border: 2rpx solid #CBD5E1; border-radius: 12rpx; font-weight: 600;
+}
+.day-tag {
+  margin-left: 12rpx; background: #E2E8F0; color: #475569;
+  font-size: 22rpx; padding: 4rpx 12rpx; border-radius: 8rpx;
+}

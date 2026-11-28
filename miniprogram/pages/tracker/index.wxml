@@ -1,0 +1,109 @@
+<view class="container">
+  <!-- 1. 下一趟刷码提示卡 -->
+  <view class="card hero-dark" wx:if="{{nextTrip}}">
+    <view style="font-size: 24rpx; color: #94A3B8;">下一趟 · {{nextTrip.date}} {{nextTrip.time}} ({{nextTrip.label}})</view>
+    <view style="font-size: 38rpx; font-weight: 800; margin: 10rpx 0 18rpx;">
+      {{nextTrip.from}} → {{nextTrip.to}}（{{nextTrip.fare}}元）
+    </view>
+
+    <view wx:if="{{nextTrip.buyAlert}}" class="badge-warn">
+      ⚡ 进站前请{{nextTrip.buyAlert}}
+    </view>
+    <view wx:if="{{nextTrip.skipPassAlert}}" class="badge-warn">
+      ⚠️ 注意切码：本趟仅{{nextTrip.fare}}元，请主动切回【普通单人码】，留次票保高价通勤！
+    </view>
+
+    <view class="{{nextTrip.payChoice === 'PASS' ? 'badge-pass' : 'badge-qr'}}">
+      <view wx:if="{{nextTrip.payChoice === 'PASS'}}">🟢 本趟请刷：大都会【计次票码】（后剩 {{nextTrip.remAfter}} 次）</view>
+      <view wx:else>🔵 本趟请切回：大都会【普通单人码】（{{nextTrip.fare}}元）</view>
+    </view>
+
+    <view wx:if="{{tracker.hasActivePass && nextTrip.payChoice === 'PASS'}}" class="btn-green" style="margin-top: 20rpx;" bindtap="onRideDone">
+      已完成本趟乘车（扣减 1 次次票）
+    </view>
+  </view>
+
+  <!-- 2. 当前持有计次票管理与校准 -->
+  <view class="card">
+    <view class="row-between" style="margin-bottom: 12rpx;">
+      <view class="section-title" style="margin-bottom: 0;">当前计次票状态</view>
+      <view wx:if="{{tracker.hasActivePass}}" style="color: #1D4ED8; font-size: 24rpx;" bindtap="onClearPass">切回未持票测算</view>
+    </view>
+
+    <block wx:if="{{tracker.hasActivePass && tracker.activePass}}">
+      <view style="display: flex; align-items: baseline; gap: 10rpx; margin: 10rpx 0;">
+        <view style="font-size: 60rpx; font-weight: 800; color: #1D4ED8;">{{tracker.activePass.remainingRides}}</view>
+        <view class="sub-text">/ {{tracker.activePass.tierRides}} 次剩余 · 到期日 {{tracker.activePass.expiryDate}}</view>
+      </view>
+      <block wx:if="{{result.diagnostics}}">
+        <view style="background:{{result.diagnostics.isBreakEven ? '#DCFCE7' : '#F1F5F9'}};padding:14rpx 18rpx;border-radius:12rpx;margin-bottom:12rpx;font-size:24rpx;font-weight:600;">
+          <text wx:if="{{result.diagnostics.isBreakEven}}">🎉 本张票已回本！已坐 {{result.diagnostics.usedSoFar}} 趟，净赚 +¥{{result.diagnostics.netEarned}}</text>
+          <text wx:else>回本进度：已坐 {{result.diagnostics.usedSoFar}} / {{result.diagnostics.breakEven}} 趟回本线</text>
+        </view>
+        <view wx:if="{{result.diagnostics.surplus > 0}}" style="background:#EDE9FE;color:#5B21B6;padding:14rpx 18rpx;border-radius:12rpx;margin-bottom:12rpx;font-size:24rpx;font-weight:700;">
+          🔄 临期清仓反转：到期前计划仅剩 {{result.diagnostics.scheduledBeforeExp}} 趟，富余 {{result.diagnostics.surplus}} 次！近期 3~4 元短途也请一律刷【计次票码】白坐！
+        </view>
+        <view style="background:{{result.diagnostics.recRefund ? '#FEF2F2' : '#F8FAFC'}};padding:14rpx 18rpx;border-radius:12rpx;margin-bottom:12rpx;font-size:23rpx;color:#334155;">
+          <view style="font-weight:700;color:{{result.diagnostics.recRefund ? '#B91C1C' : '#0F172A'}};">突发请假/出差 · 退票止损测算（现可退 ¥{{result.diagnostics.refundable}}）</view>
+          <view style="margin-top:4rpx;">{{result.diagnostics.refundAdvice}}</view>
+        </view>
+      </block>
+    </block>
+    <block wx:else>
+      <view class="sub-text" style="margin-bottom: 16rpx;">尚未录入已购计次票。在下方对照大都会 App 填入剩余次数与到期日，即可开启实盘错刷重算：</view>
+    </block>
+
+    <view class="calib-box">
+      <view class="sub-text" style="margin-bottom: 8rpx;">选择档位并对照大都会 App 校准：</view>
+      <view class="chip-wrap" style="margin-bottom: 16rpx;">
+        <view wx:for="{{tiers}}" wx:key="rides" class="chip {{calibTierIdx === index ? 'chip-active' : ''}}" data-idx="{{index}}" bindtap="onPickTier">{{item.rides}}次({{item.price}}元)</view>
+      </view>
+      <view class="row-between" style="margin-bottom: 14rpx;">
+        <text>当前剩余次数：</text>
+        <input type="number" value="{{calibRem}}" bindinput="onRemInput" class="num-input" />
+      </view>
+      <view class="row-between" style="margin-bottom: 18rpx;">
+        <text>有效期截止日：</text>
+        <picker mode="date" value="{{calibExp}}" bindchange="onExpChange">
+          <view class="date-btn">{{calibExp}}</view>
+        </picker>
+      </view>
+      <view class="btn-primary" bindtap="onSaveCalib">保存校准并立即重算方案</view>
+    </view>
+  </view>
+
+  <!-- 3. 错刷与临时变动一键纠偏重算 -->
+  <view class="card">
+    <view class="section-title">错刷与临时调整 · 一键重算</view>
+    <view class="sub-text" style="margin-bottom: 18rpx;">
+      忘切码刷错，或临时多坐地铁、请假居家？点对应按钮立即重算后续最佳刷码与续票时间：
+    </view>
+    <view class="grid-2">
+      <view class="btn-tonal" bindtap="onExtraPassSwipe">
+        <view>错刷了计次票</view>
+        <view style="font-size: 22rpx; font-weight: 400;">或临时多坐1趟 (余次-1)</view>
+      </view>
+      <view class="btn-tonal" bindtap="onMisNormalSwipe">
+        <view>误刷了普通码</view>
+        <view style="font-size: 22rpx; font-weight: 400;">忘切次票码 (次票未扣)</view>
+      </view>
+      <view class="btn-tonal" bindtap="onTodayLeave">今天请假不通勤</view>
+      <view class="btn-tonal" bindtap="onTodayWork">今天临时加班通勤</view>
+    </view>
+    <view class="recalc-tip">
+      实时重算：从当前状态至 {{profile.planEndDate}} 预计后续还需 {{result.futureComboCost}} 元（含 {{result.skipCount}} 趟短途智能切回普通码）。
+    </view>
+  </view>
+
+  <!-- 4. 纠偏记录 -->
+  <view class="card" wx:if="{{tracker.logs && tracker.logs.length > 0}}">
+    <view class="section-title">最近纠偏与变动记录</view>
+    <view wx:for="{{tracker.logs}}" wx:key="index" style="padding: 14rpx 0; border-bottom: 2rpx solid #F1F5F9;">
+      <view class="row-between">
+        <text style="font-weight: 600;">{{item.title}}</text>
+        <text class="sub-text">{{item.time}}</text>
+      </view>
+      <view class="sub-text" style="margin-top: 4rpx;">{{item.note}}</view>
+    </view>
+  </view>
+</view>

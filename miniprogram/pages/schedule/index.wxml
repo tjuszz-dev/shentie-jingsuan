@@ -1,0 +1,48 @@
+<view class="container">
+  <!-- 1. 推荐购票时间轴 -->
+  <view class="card" wx:if="{{result.recPasses && result.recPasses.length > 0}}">
+    <view class="row-between" style="margin-bottom: 14rpx;">
+      <view class="section-title" style="margin-bottom: 0;">推荐购票时间表 ({{result.recPasses.length}}张)</view>
+      <view style="color: #1D4ED8; font-size: 24rpx; font-weight: 600;" bindtap="onCopyPlan">复制方案摘要</view>
+    </view>
+    <view wx:for="{{result.recPasses}}" wx:key="passNumber" style="padding: 12rpx 0; border-bottom: 2rpx solid #F1F5F9;">
+      <view class="row-between">
+        <text style="font-weight: 600;">第 {{item.passNumber}} 张 · {{item.tierRides}} 次票 {{item.isOwned ? '(当前已持)' : '(' + item.price + '元)'}}</text>
+        <text style="color: #1D4ED8; font-weight: 700;">用 {{item.usedRides}}/{{item.tierRides}} 次</text>
+      </view>
+      <view class="row-between" style="margin-top: 4rpx;">
+        <text class="sub-text">{{item.activateDate}} 激活 → {{item.expiryDate}} 到期</text>
+        <text style="color: #16A34A; font-size: 22rpx;">净省 {{item.saved}} 元</text>
+      </view>
+      <view wx:if="{{item.zeroWasteNote}}" style="color:#D97706;font-size:22rpx;font-weight:600;margin-top:4rpx;">
+        ✨ {{item.zeroWasteNote}}
+      </view>
+    </view>
+  </view>
+
+  <!-- 2. 月份切换栏 -->
+  <view class="card" wx:if="{{currentMonth}}">
+    <view class="row-between">
+      <view class="month-btn" bindtap="prevMonth">上一月</view>
+      <view style="font-size: 34rpx; font-weight: 800;">{{currentMonth.ym}}</view>
+      <view class="month-btn" bindtap="nextMonth">下一月</view>
+    </view>
+    <view class="sub-text" style="text-align: center; margin-top: 12rpx;">点击下方任意日期可切换「请假休息 / 临时加班 / 默认」</view>
+  </view>
+
+  <!-- 3. 每日行程 -->
+  <view wx:for="{{currentMonth.days}}" wx:key="date" class="card" style="padding: 22rpx;" data-date="{{item.date}}" bindtap="onTapDay">
+    <view class="row-between">
+      <view>
+        <text style="font-weight: 700; font-size: 29rpx;">{{item.date}} {{item.wdText}}</text>
+        <text class="day-tag">{{item.note || (item.isWorkday ? '工作日' : '休息')}}</text>
+      </view>
+      <text style="color: #1D4ED8; font-size: 22rpx;">点此调休</text>
+    </view>
+    <view wx:for="{{item.trips}}" wx:for-item="tr" wx:key="index" style="margin-top: 10rpx; font-size: 25rpx; color: {{tr.skipPassAlert ? '#B45309' : (tr.payChoice === 'PASS' ? '#166534' : '#1D4ED8')}};">
+      {{tr.time}} {{tr.from}}→{{tr.to}} · {{tr.payChoice === 'PASS' ? '计次票码(#' + tr.passNum + '剩' + tr.remAfter + ')' : '普通单人码(' + tr.fare + '元)'}}
+      <text wx:if="{{tr.buyAlert}}"> 【{{tr.buyAlert}}】</text>
+      <text wx:if="{{tr.skipPassAlert}}"> 【主动切普通码】</text>
+    </view>
+  </view>
+</view>

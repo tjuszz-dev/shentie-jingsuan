@@ -1,0 +1,146 @@
+package com.seansun.shentiejingsuan.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.seansun.shentiejingsuan.alarm.CommuteReminderManager
+import com.seansun.shentiejingsuan.core.CommuteProfile
+import com.seansun.shentiejingsuan.core.DayWorkOverride
+import com.seansun.shentiejingsuan.core.PlanComparisonResult
+import com.seansun.shentiejingsuan.core.UniversalMetroPlanner
+import com.seansun.shentiejingsuan.core.UserTrackerState
+import com.seansun.shentiejingsuan.data.IcsShareHelper
+import com.seansun.shentiejingsuan.data.StoreRepository
+import com.seansun.shentiejingsuan.widget.ShenTieWidgetUpdater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+data class AppUiState(
+    val isLoading: Boolean = true,
+    val profile: CommuteProfile = CommuteProfile(),
+    val tracker: UserTrackerState = UserTrackerState(),
+    val result: PlanComparisonResult? = null
+)
+
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+    private val appContext = application.applicationContext
+    private val repo = StoreRepository(appContext)
+
+    private val _toast = MutableStateFlow<String?>(null)
+    val toast: StateFlow<String?> = _toast.asStateFlow()
+
+    val uiState: StateFlow<AppUiState> = combine(
+        repo.profileFlow,
+        repo.trackerFlow
+    ) { profile, tracker ->
+        val refDate = if (tracker.hasActivePass) LocalDate.now() else LocalDate.parse(profile.planStartDate)
+        val result = UniversalMetroPlanner.calculate(profile, tracker, refDate)
+        AppUiState(
+            isLoading = false,
+            profile = profile,
+            tracker = tracker,
+            result = result
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppUiState())
+
+    fun clearToast() { _toast.value = null }
+    fun showToast(msg: String) { _toast.value = msg }
+
+    private fun syncSideEffects(msg: String? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val (prof, trk) = repo.snapshot()
+            if (prof.privacyAccepted) {
+                CommuteReminderManager.scheduleOrCancel(appContext, prof, trk)
+                ShenTieWidgetUpdater.updateAll(appContext)
+            }
+            if (msg != null) _toast.value = msg
+        }
+    }
+
+    fun acceptPrivacy() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.updateProfile { it.copy(privacyAccepted = true) }
+            syncSideEffects()
+        }
+    }
+
+    fun updateProfile(msg: String? = null, transform: (CommuteProfile) -> CommuteProfile) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.updateProfile(transform)
+            syncSideEffects(msg)
+        }
+    }
+
+    fun recordExtraPassSwipe(reason: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.recordExtraPassSwipe(reason)
+            syncSideEffects("已扣减 1 次次票并重算最优方案")
+        }
+    }
+
+    fun recordAccidentalNormalSwipe(fare: Int) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.recordAccidentalNormalSwipe(fare)
+            syncSideEffects("已记录误刷普通码 ${fare} 元，省下的次票已自动重排")
+        }
+    }
+
+    fun consumeNormalRide(label: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.consumeOnePassRide(label)
+            syncSideEffects("已扣减本趟次票")
+        }
+    }
+
+    fun calibratePass(tierRides: Int, price: Int, remaining: Int, actDate: LocalDate, expDate: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.calibrateActivePass(tierRides, price, remaining, actDate, expDate)
+            syncSideEffects("计次票余次与到期日已校准，方案已重算")
+        }
+    }
+
+    fun buyNewPass(tierRides: Int, price: Int, actDate: LocalDate) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.buyAndActivateNewPass(tierRides, price, actDate)
+            syncSideEffects("已开启新 ${tierRides} 次票周期")
+        }
+    }
+
+    fun clearActivePass() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.clearActivePass()
+            syncSideEffects("已切回未持票全周期测算模式")
+        }
+    }
+
+    fun setDayOverride(date: LocalDate, override: DayWorkOverride) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.setDayOverride(date, override)
+            syncSideEffects("已更新 $date 作息并重算")
+        }
+    }
+
+    fun wipeAllUserData() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.wipeAllData()
+            _toast.value = "本地全部数据已清除"
+        }
+    }
+
+    fun exportIcs() {
+        val state = uiState.value
+        val res = state.result ?: return
+        IcsShareHelper.exportScheduleIcs(appContext, state.profile, res)
+            .onFailure { _toast.value = "导出失败：${it.message}" }
+    }
+}

@@ -1,0 +1,480 @@
+package com.seansun.shentiejingsuan.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.seansun.shentiejingsuan.core.DayWorkOverride
+import com.seansun.shentiejingsuan.core.PayChoice
+import com.seansun.shentiejingsuan.core.SHANGHAI_PASS_TIERS
+import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
+import com.seansun.shentiejingsuan.ui.AppUiState
+import com.seansun.shentiejingsuan.ui.AppViewModel
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
+
+@Composable
+fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
+    val profile = state.profile
+    val tracker = state.tracker
+    val result = state.result ?: return
+    val context = LocalContext.current
+
+    var showCalibrateDialog by remember { mutableStateOf(false) }
+    var showBuyNewDialog by remember { mutableStateOf(false) }
+    var showMisNormalDialog by remember { mutableStateOf(false) }
+
+    val now = LocalDateTime.now()
+    val nextTrip = result.trips.firstOrNull {
+        !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(25))
+    } ?: result.trips.firstOrNull()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // 1. 下一趟刷码行动提示卡
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xFF0F172A)),
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    if (nextTrip == null) {
+                        Text("暂无待执行行程", color = Color.White, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text(
+                            text = "下一趟 · ${nextTrip.date} ${nextTrip.time} (${nextTrip.label})",
+                            color = Color(0xFF94A3B8),
+                            fontSize = 13.sp
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${nextTrip.fromStation} → ${nextTrip.toStation}（单程 ${nextTrip.fareYuan} 元）",
+                            color = Color.White,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(10.dp))
+
+                        nextTrip.triggersNewPass?.let { p ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFF59E0B), RoundedCornerShape(10.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = "⚡ 本趟进站前请购买并激活 ${p.tierRides} 次票（${p.priceYuan} 元，预计有效期至 ${p.expiryDate}）",
+                                    color = Color(0xFF451A03),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        if (nextTrip.isIntentionalSkipPass) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(Color(0xFFFEF3C7), RoundedCornerShape(10.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Text(
+                                    text = "⚠️ 注意切码：本趟票价仅 ${nextTrip.fareYuan} 元，请主动切回「普通乘车码」，把计次票留给高价通勤更省钱！",
+                                    color = Color(0xFF92400E),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                        }
+
+                        val usePass = nextTrip.payChoice == PayChoice.PASS
+                        val badgeBg = if (usePass) Color(0xFF065F46) else Color(0xFF1E40AF)
+                        val badgeText = if (usePass) {
+                            "推荐刷：${profile.passChannel.passBadge}（本趟后预计剩 ${nextTrip.passRemainingAfter} 次）"
+                        } else {
+                            "推荐刷：${profile.passChannel.qrBadge}（${nextTrip.fareYuan} 元）"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(badgeBg, RoundedCornerShape(10.dp))
+                                .padding(12.dp)
+                        ) {
+                            Text(badgeText, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { MetroQuickLauncher.launchMetroWithTip(context, profile, nextTrip) },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2563EB)),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("⚡ 打开大都会亮码") }
+
+                            if (tracker.hasActivePass && usePass) {
+                                Button(
+                                    onClick = { viewModel.consumeNormalRide("${nextTrip.fromStation}→${nextTrip.toStation}") },
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
+                                    modifier = Modifier.weight(1f)
+                                ) { Text("已乘车(扣1次)") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 当前持有计次票实时状态卡
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("当前计次票状态", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                        if (tracker.hasActivePass) {
+                            TextButton(onClick = { viewModel.clearActivePass() }) { Text("切回未持票测算") }
+                        }
+                    }
+
+                    if (!tracker.hasActivePass || tracker.activePass == null) {
+                        Text(
+                            text = "当前未录入已生效计次票（按 ${profile.planStartDate} 起全周期理想排期测算）。若您已购买计次票，点下方录入即可开启实盘错刷重算：",
+                            fontSize = 13.sp,
+                            color = Color(0xFF475569)
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { showCalibrateDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("录入已有次票余次")
+                            }
+                            FilledTonalButton(onClick = { showBuyNewDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("今天新买一张")
+                            }
+                        }
+                    } else {
+                        val p = tracker.activePass
+                        val exp = LocalDate.parse(p.expiryDate)
+                        val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), exp)
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text("${p.remainingRides}", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                            Text(" / ${p.tierRides} 次剩余", fontSize = 15.sp, color = Color(0xFF475569), modifier = Modifier.padding(bottom = 5.dp))
+                        }
+                        Text("有效期至 ${p.expiryDate}（还剩 $daysLeft 天）", fontSize = 13.sp, color = Color(0xFF334155))
+
+                        result.activeDiagnostics?.let { diag ->
+                            val progressTxt = if (diag.isBreakEvenReached) {
+                                "🎉 已回本！已坐 ${diag.usedSoFar} 趟（回本线 ${diag.breakEvenRides} 趟），当前净赚 +¥${diag.currentNetEarnedYuan}"
+                            } else {
+                                "回本进度：已坐 ${diag.usedSoFar} / ${diag.breakEvenRides} 趟（再坐 ${diag.breakEvenRides - diag.usedSoFar} 趟即回本）"
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (diag.isBreakEvenReached) Color(0xFFDCFCE7) else Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
+                                    .padding(8.dp)
+                            ) {
+                                Text(progressTxt, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF0F172A))
+                            }
+
+                            if (diag.surplusWastedRides > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(Color(0xFFEDE9FE), RoundedCornerShape(8.dp))
+                                        .padding(10.dp)
+                                ) {
+                                    Text(
+                                        text = "🔄 临期清仓反转：到期前计划仅剩 ${diag.scheduledTripsBeforeExpiry} 趟，预计富余 ${diag.surplusWastedRides} 次！近期所有 3~4 元短途出行也请一律刷【计次票码】白坐消耗！",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(0xFF5B21B6)
+                                    )
+                                }
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (diag.recommendRefundStopLoss) Color(0xFFFEF2F2) else Color(0xFFF8FAFC), RoundedCornerShape(8.dp))
+                                    .padding(10.dp)
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "突发请假/出差 · 退票止损测算（今日可退 ¥${diag.refundableYuanToday}）",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (diag.recommendRefundStopLoss) Color(0xFFB91C1C) else Color(0xFF334155)
+                                    )
+                                    Text(diag.refundAdviceText, fontSize = 11.sp, color = Color(0xFF475569))
+                                }
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { showCalibrateDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("对齐App余次/到期日", fontSize = 12.sp)
+                            }
+                            FilledTonalButton(onClick = { showBuyNewDialog = true }, modifier = Modifier.weight(1f)) {
+                                Text("用完换购新票", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 核心卖点：错刷与临时变动一键纠偏重算专区
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("错刷与临时出行变动 · 一键重算", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(
+                        text = "忘记切码刷错了，或者临时坐地铁去别处、请假居家？点一下对应情况，引擎立即根据最新余次和到期日重新规划最优方案：",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = {
+                                if (!tracker.hasActivePass) {
+                                    viewModel.showToast("请先在上方录入当前持有的计次票")
+                                } else {
+                                    viewModel.recordExtraPassSwipe("错刷计次票/临时出行")
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("错刷了计次票", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("或临时多坐1趟 (余次-1)", fontSize = 11.sp)
+                            }
+                        }
+
+                        FilledTonalButton(
+                            onClick = { showMisNormalDialog = true },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("误刷了普通码", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text("忘切次票码 (次票未扣)", fontSize = 11.sp)
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { viewModel.setDayOverride(LocalDate.now(), DayWorkOverride.FORCE_REST) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("今天请假不通勤", fontSize = 13.sp) }
+
+                        OutlinedButton(
+                            onClick = { viewModel.setDayOverride(LocalDate.now(), DayWorkOverride.FORCE_WORKDAY) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("今天临时加班通勤", fontSize = 13.sp) }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF0FDF4), RoundedCornerShape(10.dp))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = "实时重算结果：从当前状态到 ${result.endDate} 预计还需支出 ${"%.0f".format(result.futureComboCostYuan)} 元（含 ${result.intentionalSkipCount} 趟短途智能切回普通码）。",
+                            fontSize = 12.sp,
+                            color = Color(0xFF166534),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. 纠偏与变动记录
+        if (tracker.logs.isNotEmpty()) {
+            item {
+                Text("最近纠偏与重算记录", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = Color(0xFF475569))
+            }
+            items(tracker.logs.take(12)) { item ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(item.title, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text(item.time, fontSize = 11.sp, color = Color(0xFF94A3B8))
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(item.impactNote, fontSize = 12.sp, color = Color(0xFF64748B))
+                    }
+                }
+            }
+        }
+    }
+
+    // 校准当前次票弹窗
+    if (showCalibrateDialog) {
+        val cur = tracker.activePass
+        var selTierIdx by remember {
+            mutableIntStateOf(SHANGHAI_PASS_TIERS.indexOfFirst { it.rides == (cur?.tierRides ?: 45) }.coerceAtLeast(1))
+        }
+        val tier = SHANGHAI_PASS_TIERS[selTierIdx]
+        var remStr by remember(selTierIdx) { mutableStateOf((cur?.remainingRides ?: tier.rides).toString()) }
+        var expStr by remember { mutableStateOf(cur?.expiryDate ?: LocalDate.now().plusDays(30).toString()) }
+
+        AlertDialog(
+            onDismissRequest = { showCalibrateDialog = false },
+            title = { Text("校准当前计次票余次与到期日") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("直接对照大都会 / 云闪付 App 显示的剩余次数和有效期填写：", fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SHANGHAI_PASS_TIERS.forEachIndexed { idx, t ->
+                            FilterChip(
+                                selected = selTierIdx == idx,
+                                onClick = { selTierIdx = idx; remStr = t.rides.toString() },
+                                label = { Text("${t.rides}次") }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = remStr,
+                        onValueChange = { remStr = it.filter(Char::isDigit) },
+                        label = { Text("当前剩余次数") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = expStr,
+                        onValueChange = { expStr = it.trim() },
+                        label = { Text("到期日 (YYYY-MM-DD)") },
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val rem = remStr.toIntOrNull() ?: tier.rides
+                    val exp = runCatching { LocalDate.parse(expStr) }.getOrNull()
+                    if (exp == null) {
+                        viewModel.showToast("到期日格式应为 YYYY-MM-DD")
+                    } else {
+                        viewModel.calibratePass(tier.rides, tier.priceYuan, rem, exp.minusDays(30), exp)
+                        showCalibrateDialog = false
+                    }
+                }) { Text("保存并重算") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCalibrateDialog = false }) { Text("取消") }
+            }
+        )
+    }
+
+    if (showBuyNewDialog) {
+        AlertDialog(
+            onDismissRequest = { showBuyNewDialog = false },
+            title = { Text("今天新买并激活计次票") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SHANGHAI_PASS_TIERS.forEach { t ->
+                        FilledTonalButton(
+                            onClick = {
+                                viewModel.buyNewPass(t.rides, t.priceYuan, LocalDate.now())
+                                showBuyNewDialog = false
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("${t.rides} 次票 · ${t.priceYuan} 元（折合 ${"%.2f".format(t.unitPrice)} 元/次）")
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { showBuyNewDialog = false }) { Text("关闭") } }
+        )
+    }
+
+    if (showMisNormalDialog) {
+        var fareInput by remember { mutableStateOf(profile.fareCommute.toString()) }
+        AlertDialog(
+            onDismissRequest = { showMisNormalDialog = false },
+            title = { Text("记录误刷普通乘车码") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("本来打算扣计次票，但进站扫成了普通单人码？输入该趟扣费金额，省下的 1 次次票会自动分配给后续行程：", fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = fareInput,
+                        onValueChange = { fareInput = it.filter(Char::isDigit) },
+                        label = { Text("误刷扣费金额（元）") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val f = fareInput.toIntOrNull() ?: profile.fareCommute
+                    viewModel.recordAccidentalNormalSwipe(f)
+                    showMisNormalDialog = false
+                }) { Text("记录并重算") }
+            },
+            dismissButton = { TextButton(onClick = { showMisNormalDialog = false }) { Text("取消") } }
+        )
+    }
+}

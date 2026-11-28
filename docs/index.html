@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="申铁精算" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>申铁精算 · iOS版</title>
+  <style>
+    :root {
+      --ios-bg: #F2F2F7;
+      --ios-card: #FFFFFF;
+      --ios-blue: #007AFF;
+      --ios-navy: #1E3A8A;
+      --ios-green: #34C759;
+      --ios-amber: #FF9500;
+      --ios-text: #1C1C1E;
+      --ios-sub: #8E8E93;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; background: var(--ios-bg); color: var(--ios-text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+      padding-top: calc(env(safe-area-inset-top) + 52px);
+      padding-bottom: calc(env(safe-area-inset-bottom) + 74px);
+    }
+    .nav-bar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      padding-top: env(safe-area-inset-top);
+      height: calc(env(safe-area-inset-top) + 48px);
+      background: rgba(249,249,251,0.86);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-bottom: 0.5px solid rgba(60,60,67,0.18);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 17px;
+    }
+    .tab-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+      padding-bottom: env(safe-area-inset-bottom);
+      height: calc(env(safe-area-inset-bottom) + 58px);
+      background: rgba(249,249,251,0.9);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
+      border-top: 0.5px solid rgba(60,60,67,0.18);
+      display: flex; justify-content: space-around; align-items: center;
+    }
+    .tab-item {
+      flex: 1; text-align: center; font-size: 11px; color: var(--ios-sub);
+      cursor: pointer; padding: 6px 0; font-weight: 500;
+    }
+    .tab-item.active { color: var(--ios-blue); font-weight: 700; }
+    .tab-icon { font-size: 20px; display: block; margin-bottom: 2px; }
+    .wrap { max-width: 480px; margin: 0 auto; padding: 12px 16px; }
+    .card {
+      background: var(--ios-card); border-radius: 16px; padding: 16px;
+      margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+    }
+    .hero {
+      background: linear-gradient(135deg, #1E3A8A, #007AFF);
+      color: #FFF; border-radius: 20px; padding: 18px;
+    }
+    .hero-dark { background: #1C1C1E; color: #FFF; border-radius: 20px; padding: 18px; }
+    .metrics {
+      display: flex; justify-content: space-between; margin-top: 14px;
+      background: rgba(255,255,255,0.15); border-radius: 12px; padding: 10px 12px;
+    }
+    .metrics div { text-align: center; flex: 1; }
+    .m-val { font-size: 18px; font-weight: 800; }
+    .m-lbl { font-size: 11px; opacity: 0.85; margin-top: 2px; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .title { font-size: 16px; font-weight: 700; margin-bottom: 10px; }
+    .sub { font-size: 12px; color: var(--ios-sub); }
+    select, input[type="number"], input[type="date"] {
+      appearance: none; -webkit-appearance: none;
+      background: #F2F2F7; border: 1px solid #E5E5EA; border-radius: 10px;
+      padding: 9px 12px; font-size: 15px; font-weight: 600; color: var(--ios-text);
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 8px; }
+    .chip {
+      padding: 6px 13px; border-radius: 18px; background: #F2F2F7;
+      font-size: 13px; font-weight: 500; cursor: pointer;
+    }
+    .chip.active { background: var(--ios-blue); color: #FFF; font-weight: 700; }
+    .btn {
+      display: block; width: 100%; border: none; border-radius: 12px;
+      padding: 12px; font-size: 15px; font-weight: 700; cursor: pointer;
+      text-align: center; text-decoration: none;
+    }
+    .btn-blue { background: var(--ios-blue); color: #FFF; }
+    .btn-green { background: #10B981; color: #FFF; }
+    .btn-tonal { background: #EBF5FF; color: var(--ios-blue); font-size: 13px; padding: 11px 8px; }
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .badge-pass { background: #065F46; color: #D1FAE5; padding: 11px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; }
+    .badge-qr { background: #1E40AF; color: #DBEAFE; padding: 11px 14px; border-radius: 12px; font-weight: 700; font-size: 14px; }
+    .badge-warn { background: #FEF3C7; color: #92400E; padding: 10px 12px; border-radius: 12px; font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+    .install-banner {
+      background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E;
+      border-radius: 14px; padding: 10px 14px; font-size: 12px; margin-bottom: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="nav-bar" id="navTitle">申铁精算 · 方案测算</div>
+  <div class="wrap" id="appRoot"></div>
+
+  <div class="tab-bar">
+    <div class="tab-item active" onclick="switchTab(0)" id="tab0"><span class="tab-icon">🧮</span>精算</div>
+    <div class="tab-item" onclick="switchTab(1)" id="tab1"><span class="tab-icon">🎫</span>跟票纠偏</div>
+    <div class="tab-item" onclick="switchTab(2)" id="tab2"><span class="tab-icon">📅</span>排期日历</div>
+    <div class="tab-item" onclick="switchTab(3)" id="tab3"><span class="tab-icon">📘</span>新规说明</div>
+  </div>
+
+  <script src="./planner_web.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    const DEFAULT_PROFILE = {
+      homeStation: '白银路', workStation: '陕西南路',
+      routeHint: '11号线 → 交通大学换10号线（约29.7km）',
+      fareCommute: 8, workScheduleMode: 'LEGAL_WITH_MAKEUP',
+      commuteAmTime: '08:00', commutePmTime: '18:00',
+      planStartDate: '2026-12-01', planEndDate: '2027-12-31',
+      sideTrip: {
+        enabled: false, workdayStopEnabled: true, workdayStopName: '真如',
+        fareWorkToStop: 4, fareStopToHome: 7, fixedWeekdays: [2, 4],
+        weekendTripEnabled: false, weekendDestName: '陈翔公路', fareHomeToWeekendDest: 5
+      }
+    };
+    const DEFAULT_TRACKER = { hasActivePass: false, activePass: null, sunkPassCost: 0, sunkNormalCost: 0, dayOverrides: {}, logs: [] };
+
+    let curTab = 0;
+    let curMonthIdx = 0;
+    let profile = JSON.parse(localStorage.getItem('stjs_ios_profile') || 'null') || JSON.parse(JSON.stringify(DEFAULT_PROFILE));
+    let tracker = JSON.parse(localStorage.getItem('stjs_ios_tracker') || 'null') || JSON.parse(JSON.stringify(DEFAULT_TRACKER));
+
+    function saveAll() {
+      localStorage.setItem('stjs_ios_profile', JSON.stringify(profile));
+      localStorage.setItem('stjs_ios_tracker', JSON.stringify(tracker));
+      render();
+    }
+
+    function switchTab(idx) {
+      curTab = idx;
+      const titles = ['申铁精算 · 方案测算', '跟票与错刷纠偏', '购票排期与苹果日历', '新票价规则与隐私'];
+      document.getElementById('navTitle').innerText = titles[idx];
+      for (let i = 0; i < 4; i++) {
+        document.getElementById('tab' + i).classList.toggle('active', i === idx);
+      }
+      render();
+    }
+
+    function allStationOptions(selected) {
+      return STJS.METRO_LINES.map(ln =>
+        `<optgroup label="${ln.name}">` +
+        ln.stations.map(s => `<option value="${s}" ${s === selected ? 'selected' : ''}>${ln.name} · ${s}</option>`).join('') +
+        `</optgroup>`
+      ).join('');
+    }
+
+    function nowStamp() {
+      const d = new Date();
+      return `${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')} ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+    }
+
+    function logAndSave(title, note) {
+      tracker.logs = [{ time: nowStamp(), title, note }, ...(tracker.logs || [])].slice(0, 25);
+      saveAll();
+    }
+
+    function exportAppleCalendarIcs(res) {
+      const pad = s => s.replace(/[-:]/g, '');
+      const lines = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ShenTieJingSuan-iOS//CN',
+        'CALSCALE:GREGORIAN', 'X-WR-CALNAME:申铁精算通勤方案', 'X-WR-TIMEZONE:Asia/Shanghai'
+      ];
+      res.trips.forEach(t => {
+        const dt = pad(t.date) + 'T' + pad(t.time) + '00';
+        const badge = t.payChoice === 'PASS' ? '大都会计次票码' : `大都会普通码(${t.fare}元)`;
+        const alertTag = t.buyAlert ? `【${t.buyAlert}】` : (t.skipPassAlert ? '【切普通码保通勤】' : '');
+        const summary = `${alertTag}${t.from}→${t.to}｜${badge}`;
+        lines.push(
+          'BEGIN:VEVENT', `UID:ios-${t.date}-${t.index}@stjs`,
+          `DTSTART;TZID=Asia/Shanghai:${dt}`, `DTEND;TZID=Asia/Shanghai:${dt}`,
+          `SUMMARY:${summary}`, 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${summary}`,
+          'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT'
+        );
+      });
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = '申铁精算_iPhone日历提醒.ics';
+      a.click();
+    }
+
+    function render() {
+      const today = STJS.fmtDate(new Date());
+      const ref = tracker.hasActivePass ? today : profile.planStartDate;
+      const res = STJS.calculatePlan(profile, tracker, ref);
+      window.__shareTxt = res.shareText;
+      const root = document.getElementById('appRoot');
+      const isStandalone = window.navigator.standalone === true;
+
+      if (curTab === 0) {
+        const tipBanner = isStandalone ? '' : `
+          <div class="install-banner">
+            📱 <b>安装到 iPhone 桌面：</b>用 iPhone Safari 打开本页 → 点底部<b>「分享」</b>图标 → 选<b>「添加到主屏幕」</b>，即可获得无边框全屏原生 App 体验！
+          </div>`;
+        root.innerHTML = tipBanner + `
+          <div class="card hero">
+            <div style="font-size:12px;opacity:0.85;">${profile.planStartDate} 至 ${profile.planEndDate} · ${res.workdayCount}个工作日 (${res.totalTrips}趟)</div>
+            <div style="font-size:21px;font-weight:800;margin:8px 0 4px;">${res.headline}</div>
+            <div style="font-size:13px;opacity:0.92;">${res.subAdvice}</div>
+            <div class="metrics">
+              <div><div class="m-val">${res.optimalComboTotal}元</div><div class="m-lbl">最优方案</div></div>
+              <div><div class="m-val">${res.pureNormalTotal}元</div><div class="m-lbl">普通码(含优惠)</div></div>
+              <div><div class="m-val">${res.saved}元</div><div class="m-lbl">预计净省</div></div>
+            </div>
+            <button class="btn" style="margin-top:12px;background:rgba(255,255,255,0.2);color:#FFF;padding:9px;font-size:13px;" onclick="navigator.clipboard&&navigator.clipboard.writeText(window.__shareTxt);alert(window.__shareTxt)">📊 生成/复制通勤省钱处方战报</button>
+          </div>
+
+          <div class="card">
+            <div class="title">一、日常通勤站点（上海1~18号线）</div>
+            <div class="row-between" style="margin-bottom:10px;">
+              <div style="flex:1;">
+                <div class="sub" style="margin-bottom:4px;">居住站</div>
+                <select style="width:100%;" onchange="onPickHome(this.value)">${allStationOptions(profile.homeStation)}</select>
+              </div>
+              <div style="font-size:20px;color:#007AFF;padding-top:16px;cursor:pointer;" onclick="onSwap()">⇄</div>
+              <div style="flex:1;">
+                <div class="sub" style="margin-bottom:4px;">办公站</div>
+                <select style="width:100%;" onchange="onPickWork(this.value)">${allStationOptions(profile.workStation)}</select>
+              </div>
+            </div>
+            <div class="sub" style="margin-bottom:8px;">估算路线：${profile.routeHint}</div>
+            <div style="font-size:13px;font-weight:600;">单程标准票价（点选可按官方价微调）：</div>
+            <div class="chips">
+              ${[3,4,5,6,7,8,9,10,11,12].map(f => `<span class="chip ${profile.fareCommute===f?'active':''}" onclick="profile.fareCommute=${f};saveAll()">${f}元</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="title">二、休息日、公交换乘与乘车券</div>
+            <div class="chips" style="margin-bottom:10px;">
+              ${[
+                ['LEGAL_WITH_MAKEUP', '法定作息(含补班)'],
+                ['LEGAL_NO_MAKEUP', '双休免补班(外企)'],
+                ['SINGLE_SUNDAY_OFF', '单休(周日休)']
+              ].map(([id, lb]) => `<span class="chip ${profile.workScheduleMode===id?'active':''}" onclick="profile.workScheduleMode='${id}';saveAll()">${lb}</span>`).join('')}
+            </div>
+            <div class="sub">公交换乘1元机会成本（次票不享公交换乘优惠）：</div>
+            <div class="chips" style="margin-bottom:10px;">
+              ${[[0,'无公交换乘'],[1,'单程接驳(-1元/天)'],[2,'早晚双程(-2元/天)']].map(([v,lb]) => `<span class="chip ${(profile.busLegs||0)===v?'active':''}" onclick="profile.busLegs=${v};saveAll()">${lb}</span>`).join('')}
+            </div>
+            <div class="sub">普通码单趟乘车券均减：</div>
+            <div class="chips">
+              ${[[0,'无券'],[0.5,'-0.5元'],[1,'-1元'],[1.5,'-1.5元'],[2,'-2元']].map(([v,lb]) => `<span class="chip ${(profile.qrPromo||0)===v?'active':''}" onclick="profile.qrPromo=${v};saveAll()">${lb}</span>`).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="row-between">
+              <div>
+                <div class="title" style="margin-bottom:2px;">三、顺路停留 / 周末支线（双码混刷）</div>
+                <div class="sub">开启后自动计算哪些短途切回普通码更省钱</div>
+              </div>
+              <input type="checkbox" ${profile.sideTrip.enabled?'checked':''} onchange="profile.sideTrip.enabled=this.checked;saveAll()" style="width:22px;height:22px;" />
+            </div>
+            ${profile.sideTrip.enabled ? `
+              <hr style="border:none;border-top:1px solid #E5E5EA;margin:12px 0;" />
+              <div class="row-between" style="margin-bottom:8px;">
+                <b>工作日下班顺路停留站</b>
+                <input type="checkbox" ${profile.sideTrip.workdayStopEnabled?'checked':''} onchange="profile.sideTrip.workdayStopEnabled=this.checked;saveAll()" />
+              </div>
+              <select style="width:100%;margin-bottom:8px;" onchange="onPickStop(this.value)">${allStationOptions(profile.sideTrip.workdayStopName)}</select>
+              <div class="sub">两段估算票价：${profile.workStation}→${profile.sideTrip.workdayStopName} (${profile.sideTrip.fareWorkToStop}元) / ${profile.sideTrip.workdayStopName}→${profile.homeStation} (${profile.sideTrip.fareStopToHome}元)</div>
+              <hr style="border:none;border-top:1px solid #E5E5EA;margin:12px 0;" />
+              <div class="row-between" style="margin-bottom:8px;">
+                <b>周日固定短途往返</b>
+                <input type="checkbox" ${profile.sideTrip.weekendTripEnabled?'checked':''} onchange="profile.sideTrip.weekendTripEnabled=this.checked;saveAll()" />
+              </div>
+              ${profile.sideTrip.weekendTripEnabled ? `
+                <select style="width:100%;" onchange="onPickWk(this.value)">${allStationOptions(profile.sideTrip.weekendDestName)}</select>
+                <div class="sub" style="margin-top:6px;">${profile.homeStation}⇄${profile.sideTrip.weekendDestName} 单程 ${profile.sideTrip.fareHomeToWeekendDest} 元</div>
+              ` : ''}
+            ` : ''}
+          </div>
+        `;
+      } else if (curTab === 1) {
+        const nt = res.trips[0];
+        const ap = tracker.activePass || { tierRides: 45, price: 210, remainingRides: 45, expiryDate: STJS.addDays(today, 30) };
+        root.innerHTML = `
+          ${nt ? `
+          <div class="card hero-dark">
+            <div style="font-size:12px;color:#98989D;">下一趟 · ${nt.date} ${nt.time} (${nt.label})</div>
+            <div style="font-size:20px;font-weight:800;margin:6px 0 12px;">${nt.from} → ${nt.to}（${nt.fare}元）</div>
+            ${nt.buyAlert ? `<div class="badge-warn">⚡ 进站前请${nt.buyAlert}</div>` : ''}
+            ${nt.skipPassAlert ? `<div class="badge-warn">⚠️ 注意切码：本趟仅${nt.fare}元，请切回【普通单人码】，留次票保通勤！</div>` : ''}
+            <div class="${nt.payChoice==='PASS'?'badge-pass':'badge-qr'}">
+              ${nt.payChoice==='PASS' ? `🟢 本趟请刷：大都会【计次票码】（后剩 ${nt.remAfter} 次）` : `🔵 本趟请切回：大都会【普通单人码】（${nt.fare}元）`}
+            </div>
+            <div class="grid-2" style="margin-top:12px;">
+              <a class="btn btn-blue" href="shmetro://">⚡ 唤起大都会App</a>
+              ${tracker.hasActivePass && nt.payChoice==='PASS' ? `<button class="btn btn-green" onclick="onNormalConsume('${nt.from}→${nt.to}')">已乘车(扣1次)</button>` : `<button class="btn btn-green" onclick="switchTab(2)">查看排期表</button>`}
+            </div>
+          </div>` : ''}
+
+          <div class="card">
+            <div class="row-between">
+              <div class="title" style="margin-bottom:0;">当前持有计次票状态</div>
+              ${tracker.hasActivePass ? `<span style="color:#007AFF;font-size:13px;cursor:pointer;" onclick="tracker.hasActivePass=false;tracker.activePass=null;logAndSave('切回未持票模式','重新规划全周期')">切回未持票</span>` : ''}
+            </div>
+            ${tracker.hasActivePass && tracker.activePass ? `
+              <div style="margin:8px 0;"><span style="font-size:32px;font-weight:800;color:#007AFF;">${tracker.activePass.remainingRides}</span> <span class="sub">/ ${tracker.activePass.tierRides} 次剩余 · ${tracker.activePass.expiryDate} 到期</span></div>
+              ${res.diagnostics ? `
+                <div style="background:${res.diagnostics.isBreakEven?'#DCFCE7':'#F2F2F7'};padding:8px 10px;border-radius:10px;font-size:12px;font-weight:600;margin-bottom:8px;">
+                  ${res.diagnostics.isBreakEven ? `🎉 已回本！已坐 ${res.diagnostics.usedSoFar} 趟，净赚 +¥${res.diagnostics.netEarned}` : `回本进度：已坐 ${res.diagnostics.usedSoFar} / ${res.diagnostics.breakEven} 趟回本线`}
+                </div>
+                ${res.diagnostics.surplus > 0 ? `<div style="background:#EDE9FE;color:#5B21B6;padding:8px 10px;border-radius:10px;font-size:12px;font-weight:700;margin-bottom:8px;">🔄 临期清仓反转：富余 ${res.diagnostics.surplus} 次，近期 3~4 元短途也请一律刷计次票白坐！</div>` : ''}
+                <div style="background:${res.diagnostics.recRefund?'#FEF2F2':'#F8FAFC'};padding:8px 10px;border-radius:10px;font-size:12px;margin-bottom:8px;">
+                  <b style="color:${res.diagnostics.recRefund?'#B91C1C':'#1C1C1E'};">退票止损测算（现可退 ¥${res.diagnostics.refundable}）：</b>${res.diagnostics.refundAdvice}
+                </div>
+              ` : ''}
+            ` : `<div class="sub" style="margin:8px 0;">对照大都会 App 填入当前剩余次数与到期日，开启实盘错刷重算：</div>`}
+            <div class="row-between" style="margin-top:8px;">
+              <span class="sub">档位</span>
+              <select id="calTier">${STJS.PASS_TIERS.map(t => `<option value="${t.rides}" ${ap.tierRides===t.rides?'selected':''}>${t.rides}次票 (${t.price}元)</option>`).join('')}</select>
+            </div>
+            <div class="row-between" style="margin-top:8px;">
+              <span class="sub">剩余次数</span>
+              <input type="number" id="calRem" value="${ap.remainingRides}" style="width:110px;text-align:center;" />
+            </div>
+            <div class="row-between" style="margin-top:8px;margin-bottom:12px;">
+              <span class="sub">到期日期</span>
+              <input type="date" id="calExp" value="${ap.expiryDate}" />
+            </div>
+            <button class="btn btn-blue" onclick="onSaveCalib()">保存校准并立即重算</button>
+          </div>
+
+          <div class="card">
+            <div class="title">错刷与临时调整 · 一键重算</div>
+            <div class="grid-2">
+              <button class="btn btn-tonal" onclick="onMisPass()">错刷了计次票<br/><span style="font-weight:400;font-size:11px;">或临时多坐1趟(-1次)</span></button>
+              <button class="btn btn-tonal" onclick="onMisQr()">误刷了普通码<br/><span style="font-weight:400;font-size:11px;">次票未扣·自动重排</span></button>
+              <button class="btn btn-tonal" onclick="onLeaveToday()">今天请假不通勤</button>
+              <button class="btn btn-tonal" onclick="onWorkToday()">今天临时加班</button>
+            </div>
+            <div style="margin-top:12px;background:#F0FDF4;color:#166534;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;">
+              实时重算：从当前状态至 ${profile.planEndDate} 预计还需 ${res.futureComboCost} 元（含 ${res.skipCount} 趟短途智能切回普通码）。
+            </div>
+          </div>
+
+          ${(tracker.logs||[]).length ? `
+            <div class="card">
+              <div class="title">最近纠偏流水</div>
+              ${tracker.logs.slice(0,8).map(l => `<div style="padding:6px 0;border-bottom:0.5px solid #E5E5EA;"><div class="row-between"><b style="font-size:13px;">${l.title}</b><span class="sub">${l.time}</span></div><div class="sub">${l.note}</div></div>`).join('')}
+            </div>` : ''}
+        `;
+      } else if (curTab === 2) {
+        curMonthIdx = Math.min(curMonthIdx, Math.max(0, res.months.length - 1));
+        const m = res.months[curMonthIdx];
+        root.innerHTML = `
+          <div class="card">
+            <div class="row-between" style="margin-bottom:10px;">
+              <div class="title" style="margin-bottom:0;">推荐购票表 (${res.recPasses.length}张)</div>
+              <button onclick="exportAppleCalendarIcs(window.__lastRes)" style="background:#007AFF;color:#FFF;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;">一键导入 iPhone 日历</button>
+            </div>
+            ${res.recPasses.map(p => `
+              <div style="padding:7px 0;border-bottom:0.5px solid #E5E5EA;font-size:13px;">
+                <div class="row-between"><b>第${p.passNumber}张 · ${p.tierRides}次票(${p.price}元)</b><span style="color:#007AFF;font-weight:700;">用 ${p.usedRides}/${p.tierRides} 次</span></div>
+                <div class="row-between sub"><span>${p.activateDate} 启用 → ${p.expiryDate} 到期</span><span style="color:#16A34A;">省 ${p.saved}元</span></div>
+                ${p.zeroWasteNote ? `<div style="color:#D97706;font-size:11px;font-weight:600;margin-top:2px;">✨ ${p.zeroWasteNote}</div>` : ''}
+              </div>
+            `).join('') || '<div class="sub">当前推荐直接刷普通乘车码</div>'}
+          </div>
+
+          ${m ? `
+          <div class="card">
+            <div class="row-between">
+              <button class="chip" onclick="if(curMonthIdx>0){curMonthIdx--;render();}">上一月</button>
+              <b style="font-size:17px;">${m.ym}</b>
+              <button class="chip" onclick="if(curMonthIdx<${res.months.length-1}){curMonthIdx++;render();}">下一月</button>
+            </div>
+            <div class="sub" style="text-align:center;margin-top:6px;">点击任意日期可切换：默认 → 请假不通勤 → 临时加班</div>
+          </div>
+          ${m.days.map(dy => `
+            <div class="card" style="padding:12px 14px;cursor:pointer;" onclick="toggleDayOverride('${dy.date}')">
+              <div class="row-between">
+                <b>${dy.date} ${dy.wdText} <span style="font-size:11px;background:#E5E5EA;padding:2px 7px;border-radius:6px;font-weight:500;">${dy.note || (dy.isWorkday?'工作日':'休息')}</span></b>
+                <span style="font-size:11px;color:#007AFF;">切换作息</span>
+              </div>
+              ${dy.trips.map(tr => `
+                <div style="font-size:12px;margin-top:5px;color:${tr.skipPassAlert?'#B45309':(tr.payChoice==='PASS'?'#166534':'#1D4ED8')};">
+                  ${tr.time} ${tr.from}→${tr.to} · ${tr.payChoice==='PASS'?`计次票(#${tr.passNum}剩${tr.remAfter})`:`普通码(${tr.fare}元)`}
+                  ${tr.buyAlert ? `<b>【${tr.buyAlert}】</b>` : ''}${tr.skipPassAlert ? '<b>【切普通码】</b>' : ''}
+                </div>
+              `).join('')}
+            </div>
+          `).join('')}` : ''}
+        `;
+        window.__lastRes = res;
+      } else {
+        root.innerHTML = `
+          <div class="card">
+            <div class="title">上海地铁新票价与计次票规则</div>
+            <p class="sub" style="line-height:1.7;color:#3A3A3C;">
+              • <b>阶梯票价</b>：0~4km 3元；4~8km 4元；8~12km 5元；12~16km 6元；16~23km 7元；23~30km 8元；30~40km 9元；40~50km 10元；50km+每15km+1元。<br/>
+              • <b>满额优惠</b>：同一渠道每自然月满 90 元后享 9 折。<br/>
+              • <b>计次票四档</b>：35次190元、45次210元、60次270元、90次390元（购后7日内手动激活，激活日及之后30个自然日有效）。<br/>
+              • <b>iPhone 技巧</b>：在「排期日历」页点「一键导入 iPhone 日历」，Safari 会直接弹出苹果系统日历导入界面，自动配置好每趟进站提醒！
+            </p>
+            <button class="btn" style="background:#FEE2E2;color:#DC2626;margin-top:12px;" onclick="if(confirm('确认清空全部本地设置和记录？')){localStorage.clear();location.reload();}">清空本地数据并重置</button>
+          </div>
+        `;
+      }
+    }
+
+    function onPickHome(st) {
+      profile.homeStation = st;
+      const est = STJS.estimateFare(st, profile.workStation);
+      profile.fareCommute = est.fare; profile.routeHint = est.route;
+      profile.sideTrip.fareStopToHome = STJS.estimateFare(profile.sideTrip.workdayStopName, st).fare;
+      profile.sideTrip.fareHomeToWeekendDest = STJS.estimateFare(st, profile.sideTrip.weekendDestName).fare;
+      saveAll();
+    }
+    function onPickWork(st) {
+      profile.workStation = st;
+      const est = STJS.estimateFare(profile.homeStation, st);
+      profile.fareCommute = est.fare; profile.routeHint = est.route;
+      profile.sideTrip.fareWorkToStop = STJS.estimateFare(st, profile.sideTrip.workdayStopName).fare;
+      saveAll();
+    }
+    function onSwap() {
+      const t = profile.homeStation; profile.homeStation = profile.workStation; profile.workStation = t;
+      const est = STJS.estimateFare(profile.homeStation, profile.workStation);
+      profile.fareCommute = est.fare; profile.routeHint = est.route;
+      saveAll();
+    }
+    function onPickStop(st) {
+      profile.sideTrip.workdayStopName = st;
+      profile.sideTrip.fareWorkToStop = STJS.estimateFare(profile.workStation, st).fare;
+      profile.sideTrip.fareStopToHome = STJS.estimateFare(st, profile.homeStation).fare;
+      saveAll();
+    }
+    function onPickWk(st) {
+      profile.sideTrip.weekendDestName = st;
+      profile.sideTrip.fareHomeToWeekendDest = STJS.estimateFare(profile.homeStation, st).fare;
+      saveAll();
+    }
+    function onSaveCalib() {
+      const rides = Number(document.getElementById('calTier').value);
+      const tier = STJS.PASS_TIERS.find(x => x.rides === rides);
+      const rem = Math.max(0, Math.min(rides, Number(document.getElementById('calRem').value || 0)));
+      const exp = document.getElementById('calExp').value;
+      tracker.hasActivePass = true;
+      tracker.activePass = { tierRides: rides, price: tier.price, remainingRides: rem, activatedDate: STJS.addDays(exp, -30), expiryDate: exp };
+      logAndSave('校准计次票状态', `${rides}次票 · 剩 ${rem} 次 · ${exp} 到期`);
+    }
+    function onNormalConsume(route) {
+      if (tracker.activePass) tracker.activePass.remainingRides = Math.max(0, tracker.activePass.remainingRides - 1);
+      logAndSave(`乘车扣减1次 (${route})`, `当前剩 ${tracker.activePass.remainingRides} 次`);
+    }
+    function onMisPass() {
+      if (!tracker.hasActivePass || !tracker.activePass) { alert('请先保存当前计次票余次'); return; }
+      tracker.activePass.remainingRides = Math.max(0, tracker.activePass.remainingRides - 1);
+      logAndSave('错刷计次票 / 临时多坐1趟', `余次减至 ${tracker.activePass.remainingRides} 次，后续方案已自动重算`);
+    }
+    function onMisQr() {
+      tracker.sunkNormalCost = (tracker.sunkNormalCost || 0) + profile.fareCommute;
+      logAndSave(`误刷普通码 (${profile.fareCommute}元)`, '保留次票额度自动抵扣后续行程');
+    }
+    function onLeaveToday() {
+      const d = STJS.fmtDate(new Date());
+      tracker.dayOverrides = tracker.dayOverrides || {};
+      tracker.dayOverrides[d] = 'REST';
+      logAndSave(`${d} 请假不通勤`, '已重排后续次票周期');
+    }
+    function onWorkToday() {
+      const d = STJS.fmtDate(new Date());
+      tracker.dayOverrides = tracker.dayOverrides || {};
+      tracker.dayOverrides[d] = 'WORK';
+      logAndSave(`${d} 临时加班通勤`, '已计入往返行程并重算');
+    }
+    function toggleDayOverride(ds) {
+      tracker.dayOverrides = tracker.dayOverrides || {};
+      const cur = tracker.dayOverrides[ds];
+      if (!cur) tracker.dayOverrides[ds] = 'REST';
+      else if (cur === 'REST') tracker.dayOverrides[ds] = 'WORK';
+      else delete tracker.dayOverrides[ds];
+      saveAll();
+    }
+
+    render();
+  </script>
+</body>
+</html>

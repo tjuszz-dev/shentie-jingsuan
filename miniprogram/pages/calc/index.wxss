@@ -1,0 +1,24 @@
+.metrics-box {
+  display: flex; justify-content: space-between;
+  background: rgba(255,255,255,0.14); border-radius: 18rpx;
+  padding: 20rpx; margin-top: 20rpx;
+}
+.metric-item { text-align: center; flex: 1; }
+.metric-val { font-size: 32rpx; font-weight: 700; }
+.metric-lbl { font-size: 22rpx; opacity: 0.85; margin-top: 4rpx; }
+.jump-btn {
+  margin-top: 20rpx; background: #FFFFFF; color: #1E3A8A;
+  text-align: center; padding: 16rpx; border-radius: 14rpx; font-weight: 700;
+}
+.station-row { display: flex; align-items: center; gap: 16rpx; }
+.station-box {
+  flex: 1; border: 2rpx solid #CBD5E1; border-radius: 16rpx;
+  padding: 16rpx; text-align: center; background: #F8FAFC;
+}
+.st-name { font-size: 32rpx; font-weight: 700; margin-top: 6rpx; color: #0F172A; }
+.swap-arrow { font-size: 40rpx; color: #1D4ED8; font-weight: 700; padding: 0 8rpx; }
+.mode-row {
+  padding: 18rpx; border-radius: 14rpx; border: 2rpx solid #E2E8F0; margin-bottom: 12rpx;
+}
+.mode-active { border-color: #1D4ED8; background: #EFF6FF; }
+.divider { height: 2rpx; background: #E2E8F0; margin: 22rpx 0; }

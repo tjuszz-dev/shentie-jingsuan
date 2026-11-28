@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">申铁精算</string>
+    <string name="widget_name">申铁精算·4×2全览卡片</string>
+    <string name="widget_desc">查看当前计次票余次及下一趟推荐刷码方式，支持快捷扣次与拉起大都会</string>
+    <string name="quick_widget_name">申铁精算·2×2负一屏亮码卡</string>
+    <string name="quick_widget_desc">变色提示本趟刷次票还是普通码，点一下直接打开Metro大都会亮码</string>
+    <string name="notif_sync_label">申铁精算·出站通知自动扣次</string>
+</resources>
