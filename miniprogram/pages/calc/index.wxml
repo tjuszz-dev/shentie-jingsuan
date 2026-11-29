@@ -1,124 +1,168 @@
 <view class="container">
-  <!-- 顶部结论看板 -->
-  <view class="card {{result.recommendPass ? 'hero-blue' : 'hero-green'}}">
-    <view style="font-size: 24rpx; opacity: 0.85;">
-      {{profile.planStartDate}} 至 {{profile.planEndDate}} · {{result.workdayCount}}个工作日 ({{result.totalTrips}}趟)
-    </view>
-    <view style="font-size: 38rpx; font-weight: 800; margin: 12rpx 0;">{{result.headline}}</view>
-    <view style="font-size: 26rpx; opacity: 0.92;">{{result.subAdvice}}</view>
-    <view class="metrics-box">
-      <view class="metric-item">
-        <view class="metric-val">{{result.optimalComboTotal}}元</view>
-        <view class="metric-lbl">最优方案总计</view>
+  <!-- 顶部结果看板 -->
+  <view class="card {{!result.ready ? 'hero-empty' : (result.recommendPass ? 'hero-blue' : 'hero-green')}}">
+    <block wx:if="{{result.ready}}">
+      <view style="font-size: 22rpx; opacity: 0.82;">{{result.workdayCount}}个通勤日 · 共{{result.totalTrips}}趟</view>
+      <view style="font-size: 38rpx; font-weight: 800; margin: 8rpx 0;">{{result.headline}}</view>
+      <view style="font-size: 24rpx; opacity: 0.9;">{{result.subAdvice}}</view>
+      <view class="metrics-box">
+        <view class="metric-item">
+          <view class="metric-val">¥{{result.optimalComboTotal}}</view>
+          <view class="metric-lbl">最优方案</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-val">¥{{result.pureNormalTotal}}</view>
+          <view class="metric-lbl">纯普通码</view>
+        </view>
+        <view class="metric-item">
+          <view class="metric-val">¥{{result.saved}}</view>
+          <view class="metric-lbl">预计净省</view>
+        </view>
       </view>
-      <view class="metric-item">
-        <view class="metric-val">{{result.pureNormalTotal}}元</view>
-        <view class="metric-lbl">纯普通码(含9折)</view>
+      <view class="hero-actions">
+        <view wx:if="{{result.recommendPass}}" class="jump-btn" style="flex:1.2;" bindtap="goTracker">跟票 / 纠偏</view>
+        <view class="jump-btn ghost-btn" style="flex:1;" bindtap="onCopyShareReport">复制结论</view>
       </view>
-      <view class="metric-item">
-        <view class="metric-val">{{result.saved}}元</view>
-        <view class="metric-lbl">预计总省</view>
-      </view>
-    </view>
-    <view style="display:flex;gap:14rpx;margin-top:20rpx;">
-      <view wx:if="{{result.recommendPass}}" class="jump-btn" style="flex:1.3;margin-top:0;" bindtap="goTracker">
-        去跟票 / 错刷重算 →
-      </view>
-      <view class="jump-btn" style="flex:1;margin-top:0;background:rgba(255,255,255,0.2);color:#FFF;" bindtap="onCopyShareReport">
-        复制省钱战报
-      </view>
-    </view>
+    </block>
+    <block wx:else>
+      <view style="font-size: 34rpx; font-weight: 800;">请选择通勤起终点或票价</view>
+      <view style="font-size: 24rpx; opacity: 0.85; margin-top: 8rpx;">自动对比 35/45/60/90 次票与满 90 九折</view>
+    </block>
   </view>
 
-  <!-- 一、路线选站 -->
+  <!-- 1. 路线与票价 -->
   <view class="card">
-    <view class="section-title">一、通勤路线（1~18号线选站）</view>
+    <view class="section-title">通勤路线</view>
     <view class="station-row">
       <picker mode="multiSelector" range="{{homePickerRange}}" value="{{homePickerVal}}" bindcolumnchange="onHomeColChange" bindchange="onHomePicked" class="station-box">
-        <view class="sub-text">居住站 (点击选站)</view>
-        <view class="st-name">{{profile.homeStation}}</view>
+        <view class="sub-text">起点</view>
+        <view class="st-name {{!profile.homeStation ? 'st-placeholder' : ''}}">{{profile.homeStation || '点击选站'}}</view>
       </picker>
       <view class="swap-arrow" bindtap="swapStations">⇄</view>
       <picker mode="multiSelector" range="{{workPickerRange}}" value="{{workPickerVal}}" bindcolumnchange="onWorkColChange" bindchange="onWorkPicked" class="station-box">
-        <view class="sub-text">办公站 (点击选站)</view>
-        <view class="st-name">{{profile.workStation}}</view>
+        <view class="sub-text">终点</view>
+        <view class="st-name {{!profile.workStation ? 'st-placeholder' : ''}}">{{profile.workStation || '点击选站'}}</view>
       </picker>
     </view>
-    <view class="sub-text" style="margin: 14rpx 0;">估算路线：{{profile.routeHint}}</view>
-    <view style="font-size: 26rpx; font-weight: 600;">单程票价（点击可按官方票价精准微调）：</view>
+    <view wx:if="{{profile.routeHint}}" class="sub-text" style="margin-top: 12rpx;">{{profile.routeHint}}</view>
+    <view class="field-lbl" style="margin-top: 16rpx;">单程票价（可直接点选）</view>
     <view class="chip-wrap">
       <view wx:for="{{fareOptions}}" wx:key="*this" class="chip {{profile.fareCommute === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onPickCommuteFare">{{item}}元</view>
     </view>
   </view>
 
-  <!-- 二、休息日与公交联乘/羊毛券 -->
+  <!-- 2. 自定义作息与优惠 -->
   <view class="card">
-    <view class="section-title">二、作息与调休制度</view>
-    <view wx:for="{{scheduleModes}}" wx:key="id" class="mode-row {{profile.workScheduleMode === item.id ? 'mode-active' : ''}}" data-id="{{item.id}}" bindtap="onSelectMode">
-      <view style="font-weight: 600;">{{item.title}}</view>
-      <view class="sub-text">{{item.desc}}</view>
+    <view class="section-title">作息与优惠</view>
+    <view class="chip-wrap" style="margin-top: 0;">
+      <view wx:for="{{scheduleModes}}" wx:key="id" class="chip {{profile.workScheduleMode === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onSelectMode">{{item.title}}</view>
     </view>
+
+    <view wx:if="{{profile.workScheduleMode === 'CUSTOM'}}" class="custom-box">
+      <view class="sub-text">每周通勤日（多选）</view>
+      <view class="day-grid">
+        <view wx:for="{{customDayItems}}" wx:key="v" class="day-pill {{item.active ? 'day-pill-on' : ''}}" data-wd="{{item.v}}" bindtap="onToggleCustomDay">{{item.t}}</view>
+      </view>
+      <view class="switch-inline-row">
+        <view class="row-between" style="flex:1;">
+          <text style="font-size:24rpx;">法定假休息</text>
+          <switch checked="{{profile.followLegalHolidays}}" color="#1D4ED8" bindchange="onToggleHoliday" style="transform:scale(0.78);" />
+        </view>
+        <view class="row-between" style="flex:1;">
+          <text style="font-size:24rpx;">调休周末补班</text>
+          <switch checked="{{profile.followLegalMakeup}}" color="#1D4ED8" bindchange="onToggleMakeup" style="transform:scale(0.78);" />
+        </view>
+      </view>
+    </view>
+
     <view class="divider"></view>
-    <view class="section-title">公交换乘与乘车券机会成本</view>
-    <view class="sub-text" style="margin-bottom:8rpx;">计次票不享公交换乘减1元，若早晚接驳公交请勾选防倒亏：</view>
-    <view class="chip-wrap" style="margin-bottom:16rpx;">
-      <view wx:for="{{busOptions}}" wx:key="v" class="chip {{(profile.busLegs || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickBus">{{item.t}}</view>
+    <view class="inline-opt">
+      <text class="field-lbl">公交换乘</text>
+      <view class="chip-wrap" style="margin-top:0;">
+        <view wx:for="{{busOptions}}" wx:key="v" class="chip {{(profile.busLegs || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickBus">{{item.t}}</view>
+      </view>
     </view>
-    <view class="sub-text" style="margin-bottom:8rpx;">普通码单趟乘车券均减（云闪付/银行立减）：</view>
-    <view class="chip-wrap">
-      <view wx:for="{{promoOptions}}" wx:key="v" class="chip {{(profile.qrPromo || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickPromo">{{item.t}}</view>
+    <view class="inline-opt" style="margin-top: 14rpx;">
+      <text class="field-lbl">乘车立减</text>
+      <view class="chip-wrap" style="margin-top:0;">
+        <view wx:for="{{promoOptions}}" wx:key="v" class="chip {{(profile.qrPromo || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickPromo">{{item.t}}</view>
+      </view>
     </view>
   </view>
 
-  <!-- 三、顺路停留与周末支线进阶 -->
+  <!-- 3. 附加行程（默认收起，无任何预设） -->
   <view class="card">
     <view class="row-between">
-      <view>
-        <view style="font-size: 30rpx; font-weight: 700;">三、顺路停留 / 周末短途（混刷进阶）</view>
-        <view class="sub-text">开启后自动计算哪段切回普通码留次票保通勤</view>
-      </view>
-      <switch checked="{{profile.sideTrip.enabled}}" color="#1D4ED8" bindchange="onToggleSide" />
+      <view style="font-size: 29rpx; font-weight: 700;">附加行程（中途出站 / 休息日往返）</view>
+      <switch checked="{{profile.sideTrip.enabled}}" color="#1D4ED8" bindchange="onToggleSide" style="transform:scale(0.85);" />
     </view>
 
     <block wx:if="{{profile.sideTrip.enabled}}">
       <view class="divider"></view>
-      <view class="row-between" style="margin-bottom: 12rpx;">
-        <view style="font-weight: 600;">A. 工作日下班顺路中途出站</view>
-        <switch checked="{{profile.sideTrip.workdayStopEnabled}}" color="#1D4ED8" bindchange="onToggleWorkStop" />
+      <view class="row-between">
+        <text style="font-weight: 600;">下班中途出站</text>
+        <switch checked="{{profile.sideTrip.workdayStopEnabled}}" color="#1D4ED8" bindchange="onToggleWorkStop" style="transform:scale(0.8);" />
       </view>
-      <view wx:if="{{profile.sideTrip.workdayStopEnabled}}">
-        <picker mode="multiSelector" range="{{stopPickerRange}}" value="{{stopPickerVal}}" bindcolumnchange="onStopColChange" bindchange="onStopPicked" class="station-box" style="margin-bottom: 14rpx;">
-          <view class="sub-text">点击选择中途停留站</view>
-          <view class="st-name">{{profile.sideTrip.workdayStopName}}（第一段{{profile.sideTrip.fareWorkToStop}}元 / 第二段{{profile.sideTrip.fareStopToHome}}元）</view>
+      <view wx:if="{{profile.sideTrip.workdayStopEnabled}}" style="margin-top: 12rpx;">
+        <picker mode="multiSelector" range="{{stopPickerRange}}" value="{{stopPickerVal}}" bindcolumnchange="onStopColChange" bindchange="onStopPicked" class="station-box" style="margin-bottom: 12rpx;">
+          <view class="st-name {{!profile.sideTrip.workdayStopName ? 'st-placeholder' : ''}}">
+            {{profile.sideTrip.workdayStopName ? (profile.sideTrip.workdayStopName + '（' + profile.sideTrip.fareWorkToStop + '+' + profile.sideTrip.fareStopToHome + '元）') : '点击选择中途站'}}
+          </view>
         </picker>
-        <view class="sub-text">第一段 {{profile.workStation}}→{{profile.sideTrip.workdayStopName}} 票价：</view>
-        <view class="chip-wrap" style="margin-bottom: 12rpx;">
+        <view class="sub-text">前段票价</view>
+        <view class="chip-wrap" style="margin-bottom: 10rpx;">
           <view wx:for="{{shortFares}}" wx:key="*this" class="chip {{profile.sideTrip.fareWorkToStop === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onStopFare1">{{item}}元</view>
         </view>
-        <view class="sub-text">第二段 {{profile.sideTrip.workdayStopName}}→{{profile.homeStation}} 票价：</view>
-        <view class="chip-wrap" style="margin-bottom: 12rpx;">
+        <view class="sub-text">后段票价</view>
+        <view class="chip-wrap" style="margin-bottom: 10rpx;">
           <view wx:for="{{fareOptions}}" wx:key="*this" class="chip {{profile.sideTrip.fareStopToHome === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onStopFare2">{{item}}元</view>
         </view>
-        <view class="sub-text">每周顺路停留星期：</view>
+        <view class="sub-text">出站星期</view>
         <view class="chip-wrap">
-          <view wx:for="{{weekdays}}" wx:key="v" class="chip {{item.active ? 'chip-active' : ''}}" data-wd="{{item.v}}" bindtap="onToggleFixedWd">{{item.t}}</view>
+          <view wx:for="{{stopDayItems}}" wx:key="v" class="chip {{item.active ? 'chip-active' : ''}}" data-wd="{{item.v}}" bindtap="onToggleFixedWd">{{item.t}}</view>
         </view>
       </view>
 
       <view class="divider"></view>
-      <view class="row-between" style="margin-bottom: 12rpx;">
-        <view style="font-weight: 600;">B. 周日固定短途往返</view>
-        <switch checked="{{profile.sideTrip.weekendTripEnabled}}" color="#1D4ED8" bindchange="onToggleWkTrip" />
+      <view class="row-between">
+        <text style="font-weight: 600;">休息日固定往返</text>
+        <switch checked="{{profile.sideTrip.weekendTripEnabled}}" color="#1D4ED8" bindchange="onToggleWkTrip" style="transform:scale(0.8);" />
       </view>
-      <view wx:if="{{profile.sideTrip.weekendTripEnabled}}">
-        <picker mode="multiSelector" range="{{wkPickerRange}}" value="{{wkPickerVal}}" bindcolumnchange="onWkColChange" bindchange="onWkPicked" class="station-box" style="margin-bottom: 14rpx;">
-          <view class="sub-text">点击选择周日目的站</view>
-          <view class="st-name">{{profile.sideTrip.weekendDestName}}（单程 {{profile.sideTrip.fareHomeToWeekendDest}} 元）</view>
+      <view wx:if="{{profile.sideTrip.weekendTripEnabled}}" style="margin-top: 12rpx;">
+        <picker mode="multiSelector" range="{{wkPickerRange}}" value="{{wkPickerVal}}" bindcolumnchange="onWkColChange" bindchange="onWkPicked" class="station-box" style="margin-bottom: 12rpx;">
+          <view class="st-name {{!profile.sideTrip.weekendDestName ? 'st-placeholder' : ''}}">
+            {{profile.sideTrip.weekendDestName ? (profile.sideTrip.weekendDestName + '（单程' + profile.sideTrip.fareHomeToWeekendDest + '元）') : '点击选择目的站'}}
+          </view>
         </picker>
-        <view class="chip-wrap">
+        <view class="sub-text">单程票价</view>
+        <view class="chip-wrap" style="margin-bottom: 10rpx;">
           <view wx:for="{{shortFares}}" wx:key="*this" class="chip {{profile.sideTrip.fareHomeToWeekendDest === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onWkFare">{{item}}元</view>
+        </view>
+        <view class="row-between" style="margin-top: 8rpx;">
+          <view class="chip-wrap" style="margin-top:0;">
+            <view wx:for="{{wkDayItems}}" wx:key="v" class="chip {{item.active ? 'chip-active' : ''}}" data-wd="{{item.v}}" bindtap="onToggleWkDay">{{item.t}}</view>
+          </view>
+          <view class="row-between">
+            <text class="sub-text">隔周一次</text>
+            <switch checked="{{profile.sideTrip.everyOtherWeek}}" color="#1D4ED8" bindchange="onToggleBiweekly" style="transform:scale(0.76);" />
+          </view>
         </view>
       </view>
     </block>
+  </view>
+
+  <!-- 4. App 自动同步增强版推荐卡片 -->
+  <view class="card app-promo" bindtap="onGetApp">
+    <view class="row-between">
+      <view style="font-size: 28rpx; font-weight: 800; color: #1E3A8A;">📱 推荐下载 App 自动同步版</view>
+      <view class="promo-cta">获取 App</view>
+    </view>
+    <view class="promo-points">
+      <text>自动同步次票余量</text>
+      <text>·</text>
+      <text>动态调整使用与购票方案</text>
+      <text>·</text>
+      <text>桌面小组件</text>
+    </view>
   </view>
 </view>

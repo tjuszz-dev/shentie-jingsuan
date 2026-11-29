@@ -10,9 +10,9 @@ struct ShenTieJingSuanApp: App {
 }
 
 struct ContentView: View {
-    @AppStorage("homeStation") private var homeStation: String = "白银路"
-    @AppStorage("workStation") private var workStation: String = "陕西南路"
-    @AppStorage("fareCommute") private var fareCommute: Int = 8
+    @AppStorage("homeStation") private var homeStation: String = ""
+    @AppStorage("workStation") private var workStation: String = ""
+    @AppStorage("fareCommute") private var fareCommute: Int = 5
     @AppStorage("hasActivePass") private var hasActivePass: Bool = false
     @AppStorage("remainingRides") private var remainingRides: Int = 45
     @AppStorage("expiryDate") private var expiryDate: String = "2026-12-31"

@@ -1,16 +1,25 @@
 <view class="container">
   <view class="card">
-    <view class="section-title">上海地铁新票价与优惠速查</view>
-    <view class="rule-p">• 里程阶梯（2026年12月1日起实施）：0~4km 3元；4~8km 4元；8~12km 5元；12~16km 6元；16~23km 7元；23~30km 8元；30~40km 9元；40~50km 10元；50km以上每15km+1元。</view>
-    <view class="rule-p">• 普通乘车满额优惠：同一支付渠道每自然月累计满 90 元后，后续行程享 9 折（次月清零重计）。</view>
-    <view class="rule-p">• 轨道交通计次票四档：35次190元（5.43元/次）、45次210元（4.67元/次）、60次270元（4.50元/次）、90次390元（4.33元/次）。</view>
-    <view class="rule-p">• 激活与切换：购后7个自然日内须手动激活，自激活当日及之后30个自然日内有效。在大都会「乘车」页底部可手动切换「轨道交通计次票码」与「普通单人码」，不会自动混扣。</view>
+    <view class="section-title">新票价与次票规则</view>
+    <view class="rule-p">• 阶梯票价：0~4km 3元；4~8km 4元；8~12km 5元；12~16km 6元；16~23km 7元；23~30km 8元；30~40km 9元；40~50km 10元；超50km每15km+1元。</view>
+    <view class="rule-p">• 满额九折：普通码单自然月满 90 元后享 9 折。</view>
+    <view class="rule-p">• 计次票四档：35次190元（5.43/次）、45次210元（4.67/次）、60次270元（4.50/次）、90次390元（4.33/次）。</view>
+    <view class="rule-p">• 有效期：购后7日内激活，激活起30个自然日有效；乘车页底部手动切换「计次票码 / 普通码」。</view>
+  </view>
+
+  <view class="card app-promo" bindtap="onGetApp">
+    <view class="row-between">
+      <view style="font-size: 28rpx; font-weight: 800; color: #1E3A8A;">📱 App 自动同步版</view>
+      <view style="background:#1D4ED8;color:#FFF;font-size:22rpx;font-weight:700;padding:6rpx 18rpx;border-radius:99rpx;">复制下载链接</view>
+    </view>
+    <view style="font-size: 24rpx; color: #3730A3; margin-top: 10rpx; line-height: 1.55;">
+      支持自动识别出站通知同步次票余量、负一屏小组件进站防刷错、变动实时调整次票使用与购买方案。
+    </view>
   </view>
 
   <view class="card">
-    <view class="section-title">隐私与免责声明</view>
-    <view class="rule-p">• 纯本地计算：本小程序所有路线配置与跟票记录仅保存在微信本地缓存（Storage），不上传任何服务器，不收集手机号或定位信息。</view>
-    <view class="rule-p">• 免责声明：本工具为独立便民测算工具，非上海申通地铁官方出品，实际扣费与次票有效期请以官方闸机及 App 显示为准。</view>
-    <view class="wipe-btn" bindtap="onWipeAll">清除全部本地数据并重置</view>
+    <view class="section-title">说明与重置</view>
+    <view class="rule-p">• 数据仅保存在设备本地缓存，不上传服务器；第三方个人测算工具，非官方出品，实际扣费以闸机为准。</view>
+    <view class="wipe-btn" bindtap="onWipeAll">重置全部本地数据</view>
   </view>
 </view>

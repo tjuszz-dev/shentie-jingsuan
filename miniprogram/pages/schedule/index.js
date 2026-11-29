@@ -25,6 +25,10 @@ Page({
     });
   },
 
+  goCalc() {
+    wx.switchTab({ url: '/pages/calc/index' });
+  },
+
   prevMonth() {
     if (this.data.monthIdx > 0) {
       const idx = this.data.monthIdx - 1;
@@ -41,7 +45,7 @@ Page({
   onTapDay(e) {
     const ds = e.currentTarget.dataset.date;
     wx.showActionSheet({
-      itemList: ['设为「请假 / 居家（不坐地铁）」', '设为「临时加班（需往返通勤）」', '恢复此日默认作息'],
+      itemList: ['设为休息（不坐地铁）', '设为加班（往返通勤）', '恢复默认作息'],
       success: (res) => {
         const tracker = app.getTracker();
         if (!tracker.dayOverrides) tracker.dayOverrides = {};
@@ -50,7 +54,7 @@ Page({
         else delete tracker.dayOverrides[ds];
         app.saveTracker(tracker);
         this.loadData();
-        wx.showToast({ title: '已重算排期', icon: 'success' });
+        wx.showToast({ title: '已重算', icon: 'success' });
       }
     });
   },
@@ -58,15 +62,14 @@ Page({
   onCopyPlan() {
     const r = this.data.result;
     const lines = [
-      `【申铁精算方案摘要】`,
-      `${r.headline}（最优 ${r.optimalComboTotal} 元 vs 纯普通码 ${r.pureNormalTotal} 元）`,
-      ...r.recPasses.map(p => `第${p.passNumber}张：${p.activateDate} 启用 ${p.tierRides}次票(${p.price}元)，至 ${p.expiryDate} 用 ${p.usedRides}次`)
+      `【沪上通勤精算排期】${r.headline}`,
+      ...r.recPasses.map(p => `#${p.passNumber}：${p.activateDate} 启用${p.tierRides}次票(¥${p.price}) → ${p.expiryDate}`)
     ];
     const copyText = lines.join('\n');
     wx.setClipboardData({
       data: copyText,
-      success: () => wx.showToast({ title: '已复制到剪贴板', icon: 'success' }),
-      fail: () => wx.showModal({ title: '方案摘要（可长按复制）', content: copyText, showCancel: false })
+      success: () => wx.showToast({ title: '已复制', icon: 'success' }),
+      fail: () => wx.showModal({ title: '方案摘要', content: copyText, showCancel: false })
     });
   },
   onShareAppMessage() {
@@ -77,7 +80,7 @@ Page({
   },
   onShareTimeline() {
     return {
-      title: '上海地铁新规计次票与满90打9折最优排期计算器'
+      title: '上海地铁计次票与满90九折最优排期计算器'
     };
   }
 });

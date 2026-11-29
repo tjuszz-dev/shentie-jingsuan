@@ -59,18 +59,18 @@ enum class ErrandTriggerMode(val title: String) {
 @Serializable
 data class SideTripConfig(
     val enabled: Boolean = false,
-    val workdayStopEnabled: Boolean = true,
-    val workdayStopName: String = "真如",
-    val workdayStopLabel: String = "顺路停留",
+    val workdayStopEnabled: Boolean = false,
+    val workdayStopName: String = "",
+    val workdayStopLabel: String = "中途出站",
     val fareWorkToStop: Int = 4,
-    val fareStopToHome: Int = 7,
+    val fareStopToHome: Int = 4,
     val triggerMode: ErrandTriggerMode = ErrandTriggerMode.WEEKLY_FIXED_DAYS,
-    val fixedWeekdays: Set<Int> = setOf(2, 4),
+    val fixedWeekdays: Set<Int> = emptySet(),
     val everyNWorkdays: Int = 4,
     val weekendTripEnabled: Boolean = false,
-    val weekendDestName: String = "陈翔公路",
-    val weekendDestLabel: String = "周末短途",
-    val fareHomeToWeekendDest: Int = 5,
+    val weekendDestName: String = "",
+    val weekendDestLabel: String = "休息日往返",
+    val fareHomeToWeekendDest: Int = 4,
     val everyOtherSundayOnly: Boolean = false,
     val dailyConsumeUnits: Int = 3,
     val buyUnitsPerTrip: Int = 16,
@@ -80,10 +80,10 @@ data class SideTripConfig(
 
 @Serializable
 data class CommuteProfile(
-    val homeStation: String = "白银路",
-    val workStation: String = "陕西南路",
-    val routeHint: String = "11号线 → 交通大学换10号线（约29.7km）",
-    val fareCommute: Int = 8,
+    val homeStation: String = "",
+    val workStation: String = "",
+    val routeHint: String = "点击上方选择常坐起终点地铁站",
+    val fareCommute: Int = 5,
     val workScheduleMode: WorkScheduleMode = WorkScheduleMode.LEGAL_WITH_MAKEUP,
     val passChannel: PassChannel = PassChannel.METRO_DADUHUI,
     // 第一性原理增强 1：公交换乘 1 元机会成本

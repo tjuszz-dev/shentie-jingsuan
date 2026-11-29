@@ -547,7 +547,7 @@ private fun MetroStationPickerDialog(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text("搜索站名（如：人民广场 / 张江 / 白银路）") },
+                    label = { Text("搜索站名（如：人民广场 / 徐家汇 / 陆家嘴）") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
