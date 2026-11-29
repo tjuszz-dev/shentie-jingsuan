@@ -183,13 +183,56 @@ function checkWorkday(ds, profile, overrides) {
   if (overrides && overrides[ds] === 'WORK') return { work: true, note: '加班' };
   if (overrides && overrides[ds] === 'REST') return { work: false, note: '请假' };
 
+  const sb = profile.studentBreaks;
+  if (sb && sb.enabled) {
+    if (sb.winterEnabled && sb.winterStart && sb.winterEnd && ds >= sb.winterStart && ds <= sb.winterEnd) {
+      return { work: false, note: '寒假' };
+    }
+    if (sb.summerEnabled && sb.summerStart && sb.summerEnd && ds >= sb.summerStart && ds <= sb.summerEnd) {
+      return { work: false, note: '暑假' };
+    }
+  }
+
   const mode = profile.workScheduleMode || 'LEGAL_WITH_MAKEUP';
   const wd = weekdayISO(ds);
+
+  if (mode === 'ALTERNATING_WEEKS') {
+    if (HOLIDAYS_2027.has(ds)) return { work: false, note: '节假日' };
+    if (MAKEUP_2027.has(ds)) return { work: true, note: '补班' };
+    if (wd <= 5) return { work: true, note: null };
+    if (wd === 6) {
+      const weekIdx = Math.floor(diffDays('2026-11-30', ds) / 7);
+      const oddWork = profile.biweeklyOddSatWork !== false;
+      const satWork = oddWork ? (weekIdx % 2 === 0) : (weekIdx % 2 !== 0);
+      return { work: satWork, note: satWork ? '小周班' : '大周休' };
+    }
+    return { work: false, note: null };
+  }
+
+  if (mode === 'WEEKLY_ONCE') {
+    const followHol = profile.followLegalHolidays !== false;
+    if (followHol && HOLIDAYS_2027.has(ds)) return { work: false, note: '节假日' };
+    const goWd = Number(profile.weeklyOnceGoWd || 1);
+    const backWd = Number(profile.weeklyOnceBackWd || 5);
+    if (goWd === backWd && wd === goWd) return { work: true, note: '周往返', leg: 'BOTH' };
+    if (wd === goWd) return { work: true, note: '周去程', leg: 'GO' };
+    if (wd === backWd) return { work: true, note: '周返程', leg: 'BACK' };
+    return { work: false, note: null };
+  }
 
   if (mode === 'CUSTOM') {
     const followHol = profile.followLegalHolidays !== false;
     const followMk = !!profile.followLegalMakeup;
     if (followHol && HOLIDAYS_2027.has(ds)) return { work: false, note: '节假日' };
+    if (profile.customSubMode === 'SHIFT') {
+      const wDays = Math.max(1, Number(profile.shiftWorkDays || 2));
+      const rDays = Math.max(1, Number(profile.shiftRestDays || 2));
+      const cycle = wDays + rDays;
+      const anchor = profile.planStartDate || '2026-12-01';
+      const offset = ((diffDays(anchor, ds) % cycle) + cycle) % cycle;
+      const isW = offset < wDays;
+      return { work: isW, note: isW ? '轮班' : '轮休' };
+    }
     if (followMk && MAKEUP_2027.has(ds)) return { work: true, note: '补班' };
     const workdays = Array.isArray(profile.customWorkdays) ? profile.customWorkdays : [1, 2, 3, 4, 5];
     return { work: workdays.includes(wd), note: null };
@@ -250,7 +293,7 @@ function calculatePlan(profile, tracker, refDateStr) {
 
   let d = startDay;
   while (d <= endDay) {
-    const { work, note } = checkWorkday(d, profile, tracker.dayOverrides);
+    const { work, note, leg } = checkWorkday(d, profile, tracker.dayOverrides);
     const wd = weekdayISO(d);
     if (wd === 1) wkWeekCounter++;
 
@@ -261,6 +304,8 @@ function calculatePlan(profile, tracker, refDateStr) {
       side.workdayStopEnabled &&
       Number(side.fareWorkToStop) > 0 &&
       Number(side.fareStopToHome) > 0 &&
+      work &&
+      leg !== 'GO' &&
       Array.isArray(side.fixedWeekdays) &&
       side.fixedWeekdays.includes(wd)
     );
@@ -270,6 +315,8 @@ function calculatePlan(profile, tracker, refDateStr) {
       side.weekendTripEnabled &&
       Number(side.fareHomeToWeekendDest) > 0 &&
       !work &&
+      note !== '寒假' &&
+      note !== '暑假' &&
       wkDays.includes(wd) &&
       (!side.everyOtherWeek || wkWeekCounter % 2 === 1)
     );
@@ -277,19 +324,29 @@ function calculatePlan(profile, tracker, refDateStr) {
     if (work) {
       const amBus = busLegs >= 1;
       const pmBus = busLegs >= 2;
-      idxs.push(rawTrips.length);
-      rawTrips.push({ index: rawTrips.length, date: d, time: profile.commuteAmTime || '08:00', from: homeLabel, to: workLabel, label: '去程', fare: fc, hasBus: amBus, eff: effCost(fc, amBus) });
-      if (hasValidStop) {
-        const stopLabel = side.workdayStopName || '中途站';
-        const f1 = Number(side.fareWorkToStop);
-        const f2 = Number(side.fareStopToHome);
+      if (leg !== 'BACK') {
         idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: stopLabel, label: '中途下车', fare: f1, hasBus: false, eff: effCost(f1, false) });
+        rawTrips.push({ index: rawTrips.length, date: d, time: profile.commuteAmTime || '08:00', from: homeLabel, to: workLabel, label: '去程', fare: fc, hasBus: amBus, eff: effCost(fc, amBus) });
+      }
+      if (leg !== 'GO') {
+        if (hasValidStop) {
+          const stopLabel = side.workdayStopName || '中途站';
+          const f1 = Number(side.fareWorkToStop);
+          const f2 = Number(side.fareStopToHome);
+          idxs.push(rawTrips.length);
+          rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: stopLabel, label: '中途下车', fare: f1, hasBus: false, eff: effCost(f1, false) });
+          idxs.push(rawTrips.length);
+          rawTrips.push({ index: rawTrips.length, date: d, time: '18:45', from: stopLabel, to: homeLabel, label: '中途返家', fare: f2, hasBus: pmBus, eff: effCost(f2, pmBus) });
+        } else {
+          idxs.push(rawTrips.length);
+          rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: homeLabel, label: '返程', fare: fc, hasBus: pmBus, eff: effCost(fc, pmBus) });
+        }
+      }
+      // 每日高频多趟（外勤 / 销售 / 跨校区巡课：每日 3~4 趟）
+      const extraDaily = (leg !== 'GO' && leg !== 'BACK') ? Math.max(0, Math.min(4, Number(profile.dailyTrips || 2) - 2)) : 0;
+      for (let ex = 0; ex < extraDaily; ex++) {
         idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: '18:45', from: stopLabel, to: homeLabel, label: '中途返家', fare: f2, hasBus: pmBus, eff: effCost(f2, pmBus) });
-      } else {
-        idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: homeLabel, label: '返程', fare: fc, hasBus: pmBus, eff: effCost(fc, pmBus) });
+        rawTrips.push({ index: rawTrips.length, date: d, time: ex === 0 ? '13:30' : '15:30', from: workLabel, to: homeLabel, label: `日间外勤${ex + 1}`, fare: fc, hasBus: false, eff: effCost(fc, false) });
       }
     }
     if (hasValidWk) {
@@ -299,6 +356,19 @@ function calculatePlan(profile, tracker, refDateStr) {
       rawTrips.push({ index: rawTrips.length, date: d, time: '10:00', from: homeLabel, to: wkLabel, label: '休息日去程', fare: fw, hasBus: false, eff: effCost(fw, false) });
       idxs.push(rawTrips.length);
       rawTrips.push({ index: rawTrips.length, date: d, time: '16:00', from: wkLabel, to: homeLabel, label: '休息日返程', fare: fw, hasBus: false, eff: effCost(fw, false) });
+    }
+    // 寒暑假外出游玩 / 辅导班坐地铁
+    const sbOut = profile.studentBreaks;
+    if (!work && (note === '寒假' || note === '暑假') && sbOut && sbOut.enabled && sbOut.breakOutingEnabled) {
+      const perWk = Number(sbOut.breakOutingPerWeek || 2);
+      const outDays = perWk === 1 ? [6] : (perWk === 2 ? [3, 6] : [2, 4, 6]);
+      if (outDays.includes(wd)) {
+        const bf = Math.max(3, Number(sbOut.breakOutingFare || 5));
+        idxs.push(rawTrips.length);
+        rawTrips.push({ index: rawTrips.length, date: d, time: '10:30', from: homeLabel, to: '假期外出', label: `${note}外出去程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
+        idxs.push(rawTrips.length);
+        rawTrips.push({ index: rawTrips.length, date: d, time: '17:00', from: '假期外出', to: homeLabel, label: `${note}外出返程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
+      }
     }
     rawDays.push({ date: d, wd, isWorkday: work, note, tripIndices: idxs });
     d = addDays(d, 1);
@@ -445,13 +515,25 @@ function calculatePlan(profile, tracker, refDateStr) {
     w.skipped.forEach(sk => { outTrips[sk].skipPassAlert = true; });
   });
 
+  const allBreakBlocks = HOLIDAY_BLOCKS.slice();
+  const sb = profile.studentBreaks;
+  if (sb && sb.enabled) {
+    if (sb.winterEnabled && sb.winterStart && sb.winterEnd) {
+      allBreakBlocks.push({ name: '寒假', s: sb.winterStart, e: sb.winterEnd });
+    }
+    if (sb.summerEnabled && sb.summerStart && sb.summerEnd) {
+      allBreakBlocks.push({ name: '暑假', s: sb.summerStart, e: sb.summerEnd });
+    }
+  }
+
   let zeroWasteDays = 0;
   for (let i = 0; i < recPasses.length - 1; i++) {
     const gap = diffDays(recPasses[i].lastUsedDate, recPasses[i + 1].activateDate) - 1;
     if (gap >= 2) {
-      const hits = HOLIDAY_BLOCKS.filter(b => b.e >= addDays(recPasses[i].lastUsedDate, 1) && b.s <= addDays(recPasses[i + 1].activateDate, -1));
-      recPasses[i].zeroWasteNote = hits.length > 0
-        ? `避开${hits.map(x => x.name).join('/')}省${gap}天`
+      const hits = allBreakBlocks.filter(b => b.e >= addDays(recPasses[i].lastUsedDate, 1) && b.s <= addDays(recPasses[i + 1].activateDate, -1));
+      const names = Array.from(new Set(hits.map(x => x.name)));
+      recPasses[i].zeroWasteNote = names.length > 0
+        ? `避开${names.join('/')}省${gap}天`
         : `跳过${gap}天休息日`;
       zeroWasteDays += gap;
     }

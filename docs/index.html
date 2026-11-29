@@ -124,7 +124,16 @@
       homeStation: '', workStation: '',
       routeHint: '',
       fareCommute: 0, workScheduleMode: 'LEGAL_WITH_MAKEUP',
-      customWorkdays: [1, 2, 3, 4, 5], followLegalHolidays: true, followLegalMakeup: true,
+      biweeklyOddSatWork: true, weeklyOnceGoWd: 1, weeklyOnceBackWd: 5,
+      customSubMode: 'WEEKDAYS', customWorkdays: [1, 2, 3, 4, 5],
+      shiftWorkDays: 2, shiftRestDays: 2, dailyTrips: 2,
+      followLegalHolidays: true, followLegalMakeup: true,
+      studentBreaks: {
+        enabled: false, preset: 'K12',
+        winterEnabled: true, winterStart: '2027-01-23', winterEnd: '2027-02-21',
+        summerEnabled: true, summerStart: '2027-07-01', summerEnd: '2027-08-31',
+        breakOutingEnabled: false, breakOutingPerWeek: 2, breakOutingFare: 5
+      },
       commuteAmTime: '08:00', commutePmTime: '18:00',
       planStartDate: '2026-12-01', planEndDate: '2027-12-31',
       sideTrip: {
@@ -249,21 +258,73 @@
           </div>
 
           <div class="card">
-            <div class="title">二、休息日、公交换乘与乘车券</div>
+            <div class="title">二、作息、寒暑假与优惠</div>
             <div class="chips" style="margin-bottom:10px;">
               ${[
-                ['LEGAL_WITH_MAKEUP', '法定作息(含补班)'],
-                ['LEGAL_NO_MAKEUP', '双休免补班(外企)'],
-                ['SINGLE_SUNDAY_OFF', '单休(周日休)']
+                ['LEGAL_WITH_MAKEUP', '双休+调休'],
+                ['LEGAL_NO_MAKEUP', '双休免补班'],
+                ['ALTERNATING_WEEKS', '大小周'],
+                ['SINGLE_SUNDAY_OFF', '单休'],
+                ['WEEKLY_ONCE', '每周往返1次'],
+                ['CUSTOM', '自定义/轮班']
               ].map(([id, lb]) => `<span class="chip ${profile.workScheduleMode===id?'active':''}" onclick="profile.workScheduleMode='${id}';saveAll()">${lb}</span>`).join('')}
             </div>
-            <div class="sub">公交换乘1元机会成本（次票不享公交换乘优惠）：</div>
-            <div class="chips" style="margin-bottom:10px;">
-              ${[[0,'无公交换乘'],[1,'单程接驳(-1元/天)'],[2,'早晚双程(-2元/天)']].map(([v,lb]) => `<span class="chip ${(profile.busLegs||0)===v?'active':''}" onclick="profile.busLegs=${v};saveAll()">${lb}</span>`).join('')}
+            ${profile.workScheduleMode==='WEEKLY_ONCE' ? `
+              <div class="row-between" style="margin-bottom:10px;gap:8px;">
+                <select style="flex:1;" onchange="profile.weeklyOnceGoWd=Number(this.value);saveAll()">
+                  ${['周一','周二','周三','周四','周五','周六','周日'].map((n,i)=>`<option value="${i+1}" ${(profile.weeklyOnceGoWd||1)===i+1?'selected':''}>去程：${n}</option>`).join('')}
+                </select>
+                <select style="flex:1;" onchange="profile.weeklyOnceBackWd=Number(this.value);saveAll()">
+                  ${['周一','周二','周三','周四','周五','周六','周日'].map((n,i)=>`<option value="${i+1}" ${(profile.weeklyOnceBackWd||5)===i+1?'selected':''}>返程：${n}</option>`).join('')}
+                </select>
+              </div>
+            ` : ''}
+            ${profile.workScheduleMode==='CUSTOM' ? `
+              <div class="chips" style="margin-bottom:8px;">
+                <span class="chip ${(profile.customSubMode||'WEEKDAYS')==='WEEKDAYS'?'active':''}" onclick="profile.customSubMode='WEEKDAYS';saveAll()">按星期</span>
+                <span class="chip ${profile.customSubMode==='SHIFT'?'active':''}" onclick="profile.customSubMode='SHIFT';profile.followLegalHolidays=false;saveAll()">轮班(做N休M)</span>
+                ${[[2,'每日2趟'],[3,'每日3趟'],[4,'每日4趟']].map(([v,t])=>`<span class="chip ${(profile.dailyTrips||2)===v?'active':''}" onclick="profile.dailyTrips=${v};saveAll()">${t}</span>`).join('')}
+              </div>
+              ${(profile.customSubMode||'WEEKDAYS')==='WEEKDAYS' ? `
+                <div class="chips" style="margin-bottom:8px;">
+                  ${['一','二','三','四','五','六','日'].map((t,i)=>{
+                    const wd=i+1, on=(profile.customWorkdays||[1,2,3,4,5]).includes(wd);
+                    return `<span class="chip ${on?'active':''}" onclick="const s=new Set(profile.customWorkdays||[1,2,3,4,5]);s.has(${wd})?s.delete(${wd}):s.add(${wd});profile.customWorkdays=Array.from(s).sort();saveAll()">周${t}</span>`;
+                  }).join('')}
+                </div>
+              ` : `
+                <div class="chips" style="margin-bottom:8px;">
+                  ${[[1,1,'做1休1'],[2,2,'做2休2'],[4,2,'做4休2'],[5,2,'做5休2']].map(([w,r,t])=>`<span class="chip ${profile.shiftWorkDays===w&&profile.shiftRestDays===r?'active':''}" onclick="profile.shiftWorkDays=${w};profile.shiftRestDays=${r};saveAll()">${t}</span>`).join('')}
+                </div>
+              `}
+            ` : ''}
+            <div class="row-between" style="margin:10px 0 6px;">
+              <b>寒暑假免通勤（学生 / 教师）</b>
+              <input type="checkbox" ${profile.studentBreaks&&profile.studentBreaks.enabled?'checked':''} onchange="profile.studentBreaks=profile.studentBreaks||JSON.parse(JSON.stringify(DEFAULT_PROFILE.studentBreaks));profile.studentBreaks.enabled=this.checked;saveAll()" />
             </div>
-            <div class="sub">普通码单趟乘车券均减：</div>
+            ${profile.studentBreaks&&profile.studentBreaks.enabled ? `
+              <div class="chips" style="margin-bottom:8px;">
+                <span class="chip ${profile.studentBreaks.preset==='K12'?'active':''}" onclick="Object.assign(profile.studentBreaks,{preset:'K12',winterEnabled:true,winterStart:'2027-01-23',winterEnd:'2027-02-21',summerEnabled:true,summerStart:'2027-07-01',summerEnd:'2027-08-31'});saveAll()">中小学预设</span>
+                <span class="chip ${profile.studentBreaks.preset==='COLLEGE'?'active':''}" onclick="Object.assign(profile.studentBreaks,{preset:'COLLEGE',winterEnabled:true,winterStart:'2027-01-16',winterEnd:'2027-02-28',summerEnabled:true,summerStart:'2027-07-06',summerEnd:'2027-09-05'});saveAll()">高校师生预设</span>
+              </div>
+              <div class="row-between" style="margin-bottom:8px;">
+                <span class="sub">寒暑假外出游玩坐地铁</span>
+                <input type="checkbox" ${profile.studentBreaks.breakOutingEnabled?'checked':''} onchange="profile.studentBreaks.breakOutingEnabled=this.checked;saveAll()" />
+              </div>
+              ${profile.studentBreaks.breakOutingEnabled ? `
+                <div class="chips" style="margin-bottom:8px;">
+                  ${[1,2,3].map(v=>`<span class="chip ${(profile.studentBreaks.breakOutingPerWeek||2)===v?'active':''}" onclick="profile.studentBreaks.breakOutingPerWeek=${v};saveAll()">每周${v}次往返</span>`).join('')}
+                  ${[4,5,6,7].map(f=>`<span class="chip ${(profile.studentBreaks.breakOutingFare||5)===f?'active':''}" onclick="profile.studentBreaks.breakOutingFare=${f};saveAll()">均${f}元</span>`).join('')}
+                </div>
+              ` : ''}
+            ` : ''}
+            <div class="sub">公交换乘（次票不享换乘-1元）：</div>
+            <div class="chips" style="margin-bottom:10px;">
+              ${[[0,'无'],[1,'单程-1元'],[2,'双程-2元']].map(([v,lb]) => `<span class="chip ${(profile.busLegs||0)===v?'active':''}" onclick="profile.busLegs=${v};saveAll()">${lb}</span>`).join('')}
+            </div>
+            <div class="sub">乘车立减券：</div>
             <div class="chips">
-              ${[[0,'无券'],[0.5,'-0.5元'],[1,'-1元'],[1.5,'-1.5元'],[2,'-2元']].map(([v,lb]) => `<span class="chip ${(profile.qrPromo||0)===v?'active':''}" onclick="profile.qrPromo=${v};saveAll()">${lb}</span>`).join('')}
+              ${[[0,'无'],[0.5,'-0.5'],[1,'-1'],[1.5,'-1.5'],[2,'-2']].map(([v,lb]) => `<span class="chip ${(profile.qrPromo||0)===v?'active':''}" onclick="profile.qrPromo=${v};saveAll()">${lb}</span>`).join('')}
             </div>
           </div>
 

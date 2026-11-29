@@ -33,35 +33,107 @@ object ChinaHolidayCalendar {
         "2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"
     )
 
+    data class DayCheckResult(
+        val isWorkday: Boolean,
+        val note: String?,
+        val leg: String? = null // null/BOTH | GO | BACK
+    )
+
+    fun isWorkday(
+        date: LocalDate,
+        profile: CommuteProfile,
+        overrides: Map<String, DayWorkOverride>
+    ): DayCheckResult {
+        val ds = date.toString()
+        when (overrides[ds]) {
+            DayWorkOverride.FORCE_WORKDAY -> return DayCheckResult(true, "临时加班")
+            DayWorkOverride.FORCE_REST -> return DayCheckResult(false, "请假/休息")
+            else -> {}
+        }
+
+        val sb = profile.studentBreaks
+        if (sb.enabled) {
+            if (sb.winterEnabled && sb.winterStart.isNotBlank() && sb.winterEnd.isNotBlank() &&
+                ds >= sb.winterStart && ds <= sb.winterEnd
+            ) {
+                return DayCheckResult(false, "寒假")
+            }
+            if (sb.summerEnabled && sb.summerStart.isNotBlank() && sb.summerEnd.isNotBlank() &&
+                ds >= sb.summerStart && ds <= sb.summerEnd
+            ) {
+                return DayCheckResult(false, "暑假")
+            }
+        }
+
+        val wd = date.dayOfWeek.value // 1=Mon .. 7=Sun
+        return when (profile.workScheduleMode) {
+            WorkScheduleMode.LEGAL_WITH_MAKEUP -> {
+                if (holidays2027.contains(ds)) DayCheckResult(false, "法定节假日")
+                else if (makeupWorkdays2027.contains(ds)) DayCheckResult(true, "调休补班")
+                else if (wd >= 6) DayCheckResult(false, null)
+                else DayCheckResult(true, null)
+            }
+            WorkScheduleMode.LEGAL_NO_MAKEUP -> {
+                if (holidays2027.contains(ds)) DayCheckResult(false, "法定节假日")
+                else if (wd >= 6) {
+                    DayCheckResult(false, if (makeupWorkdays2027.contains(ds)) "免调休休息" else null)
+                } else DayCheckResult(true, null)
+            }
+            WorkScheduleMode.ALTERNATING_WEEKS -> {
+                if (holidays2027.contains(ds)) DayCheckResult(false, "法定节假日")
+                else if (makeupWorkdays2027.contains(ds)) DayCheckResult(true, "调休补班")
+                else if (wd <= 5) DayCheckResult(true, null)
+                else if (wd == 6) {
+                    val weekIdx = Math.floorDiv(ChronoUnit.DAYS.between(LocalDate.parse("2026-11-30"), date), 7L)
+                    val satWork = if (profile.biweeklyOddSatWork) (weekIdx % 2L == 0L) else (weekIdx % 2L != 0L)
+                    DayCheckResult(satWork, if (satWork) "小周班" else "大周休")
+                } else DayCheckResult(false, null)
+            }
+            WorkScheduleMode.SINGLE_SUNDAY_OFF -> {
+                if (holidays2027.contains(ds)) DayCheckResult(false, "法定节假日")
+                else DayCheckResult(wd != 7, null)
+            }
+            WorkScheduleMode.WEEKLY_ONCE -> {
+                if (profile.followLegalHolidays && holidays2027.contains(ds)) {
+                    DayCheckResult(false, "法定节假日")
+                } else {
+                    val go = profile.weeklyOnceGoWd
+                    val back = profile.weeklyOnceBackWd
+                    when {
+                        go == back && wd == go -> DayCheckResult(true, "周往返", "BOTH")
+                        wd == go -> DayCheckResult(true, "周去程", "GO")
+                        wd == back -> DayCheckResult(true, "周返程", "BACK")
+                        else -> DayCheckResult(false, null)
+                    }
+                }
+            }
+            WorkScheduleMode.CUSTOM -> {
+                if (profile.followLegalHolidays && holidays2027.contains(ds)) {
+                    DayCheckResult(false, "法定节假日")
+                } else if (profile.customSubMode == CustomScheduleSubMode.SHIFT) {
+                    val wDays = profile.shiftWorkDays.coerceAtLeast(1)
+                    val rDays = profile.shiftRestDays.coerceAtLeast(1)
+                    val cycle = wDays + rDays
+                    val anchor = runCatching { LocalDate.parse(profile.planStartDate) }.getOrDefault(LocalDate.parse("2026-12-01"))
+                    val offset = Math.floorMod(ChronoUnit.DAYS.between(anchor, date).toInt(), cycle)
+                    val isW = offset < wDays
+                    DayCheckResult(isW, if (isW) "轮班" else "轮休")
+                } else if (profile.followLegalMakeup && makeupWorkdays2027.contains(ds)) {
+                    DayCheckResult(true, "调休补班")
+                } else {
+                    DayCheckResult(profile.customWorkdays.contains(wd), null)
+                }
+            }
+        }
+    }
+
     fun isWorkday(
         date: LocalDate,
         mode: WorkScheduleMode,
         overrides: Map<String, DayWorkOverride>
     ): Pair<Boolean, String?> {
-        val ds = date.toString()
-        when (overrides[ds]) {
-            DayWorkOverride.FORCE_WORKDAY -> return true to "临时加班"
-            DayWorkOverride.FORCE_REST -> return false to "请假/休息"
-            else -> {}
-        }
-        if (holidays2027.contains(ds)) return false to "法定节假日"
-
-        return when (mode) {
-            WorkScheduleMode.LEGAL_WITH_MAKEUP -> {
-                if (makeupWorkdays2027.contains(ds)) true to "调休补班"
-                else if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY) false to null
-                else true to null
-            }
-            WorkScheduleMode.LEGAL_NO_MAKEUP -> {
-                if (date.dayOfWeek == DayOfWeek.SATURDAY || date.dayOfWeek == DayOfWeek.SUNDAY) {
-                    val note = if (makeupWorkdays2027.contains(ds)) "免调休休息" else null
-                    false to note
-                } else true to null
-            }
-            WorkScheduleMode.SINGLE_SUNDAY_OFF -> {
-                if (date.dayOfWeek == DayOfWeek.SUNDAY) false to null else true to null
-            }
-        }
+        val r = isWorkday(date, CommuteProfile(workScheduleMode = mode), overrides)
+        return r.isWorkday to r.note
     }
 }
 
@@ -111,21 +183,26 @@ object UniversalMetroPlanner {
         var stock = side.currentStockUnits
 
         var d = startDay
+        val homeLabel = profile.homeStation.ifBlank { "起点站" }
+        val workLabel = profile.workStation.ifBlank { "终点站" }
         while (!d.isAfter(planEnd)) {
-            val (work, note) = ChinaHolidayCalendar.isWorkday(d, profile.workScheduleMode, tracker.dayWorkOverrides)
-            val indices = ArrayList<Int>(3)
+            val dayCheck = ChinaHolidayCalendar.isWorkday(d, profile, tracker.dayWorkOverrides)
+            val work = dayCheck.isWorkday
+            val note = dayCheck.note
+            val leg = dayCheck.leg
+            val indices = ArrayList<Int>(4)
             var doStop = false
             var doWeekend = false
 
             if (side.enabled && side.triggerMode == ErrandTriggerMode.STOCK_REPLENISH) {
                 val isHoliday = ChinaHolidayCalendar.holidays2027.contains(d.toString())
-                if (!work && side.weekendTripEnabled) {
+                if (!work && note != "寒假" && note != "暑假" && side.weekendTripEnabled) {
                     if (d.dayOfWeek == DayOfWeek.SUNDAY && stock <= side.weekendLowStockThreshold) {
                         doWeekend = true
                     } else if (isHoliday && d.dayOfWeek != DayOfWeek.SUNDAY) {
                         var nextOpp = d.plusDays(1)
                         while (true) {
-                            val (prevW, _) = ChinaHolidayCalendar.isWorkday(nextOpp.minusDays(1), profile.workScheduleMode, tracker.dayWorkOverrides)
+                            val prevW = ChinaHolidayCalendar.isWorkday(nextOpp.minusDays(1), profile, tracker.dayWorkOverrides).isWorkday
                             val nextHol = ChinaHolidayCalendar.holidays2027.contains(nextOpp.toString())
                             if (nextHol || nextOpp.dayOfWeek == DayOfWeek.SUNDAY || prevW) break
                             nextOpp = nextOpp.plusDays(1)
@@ -136,12 +213,12 @@ object UniversalMetroPlanner {
                 }
                 if (doWeekend) stock += side.buyUnitsPerTrip
                 stock = (stock - side.dailyConsumeUnits).coerceAtLeast(0)
-                if (work && side.workdayStopEnabled && stock < side.dailyConsumeUnits) {
+                if (work && leg != "GO" && side.workdayStopEnabled && stock < side.dailyConsumeUnits) {
                     doStop = true
                     stock += side.buyUnitsPerTrip
                 }
             } else if (side.enabled) {
-                if (work && side.workdayStopEnabled) {
+                if (work && leg != "GO" && side.workdayStopEnabled) {
                     workdaySeq++
                     doStop = when (side.triggerMode) {
                         ErrandTriggerMode.WEEKLY_FIXED_DAYS -> side.fixedWeekdays.contains(d.dayOfWeek.value)
@@ -149,7 +226,7 @@ object UniversalMetroPlanner {
                         ErrandTriggerMode.STOCK_REPLENISH -> false
                     }
                 }
-                if (!work && side.weekendTripEnabled && d.dayOfWeek == DayOfWeek.SUNDAY) {
+                if (!work && note != "寒假" && note != "暑假" && side.weekendTripEnabled && d.dayOfWeek == DayOfWeek.SUNDAY) {
                     sundaySeq++
                     doWeekend = !side.everyOtherSundayOnly || (sundaySeq % 2 == 1)
                 }
@@ -158,53 +235,105 @@ object UniversalMetroPlanner {
             if (work) {
                 val amBus = busLegs >= 1
                 val pmBus = busLegs >= 2
-                val amIdx = rawTrips.size
-                rawTrips.add(
-                    PlannedTrip(
-                        index = amIdx, date = d, time = amTime, kind = TripKind.AM_COMMUTE,
-                        fromStation = profile.homeStation, toStation = profile.workStation,
-                        label = "上班通勤", fareYuan = profile.fareCommute,
-                        effectiveQrCost = effCost(profile.fareCommute, amBus),
-                        hasBusTransferDiscount = amBus
+                if (leg != "BACK") {
+                    val amIdx = rawTrips.size
+                    rawTrips.add(
+                        PlannedTrip(
+                            index = amIdx, date = d, time = amTime, kind = TripKind.AM_COMMUTE,
+                            fromStation = homeLabel, toStation = workLabel,
+                            label = if (leg == "GO") "周去程" else "上班通勤", fareYuan = profile.fareCommute,
+                            effectiveQrCost = effCost(profile.fareCommute, amBus),
+                            hasBusTransferDiscount = amBus
+                        )
                     )
-                )
-                indices.add(amIdx)
+                    indices.add(amIdx)
+                }
 
-                if (doStop) {
-                    val s1 = rawTrips.size
-                    rawTrips.add(
-                        PlannedTrip(
-                            index = s1, date = d, time = pmTime, kind = TripKind.WORK_TO_STOP,
-                            fromStation = profile.workStation, toStation = side.workdayStopName,
-                            label = "下班→${side.workdayStopLabel}", fareYuan = side.fareWorkToStop,
-                            effectiveQrCost = effCost(side.fareWorkToStop, false)
+                if (leg != "GO") {
+                    if (doStop) {
+                        val stopName = side.workdayStopName.ifBlank { "中途站" }
+                        val s1 = rawTrips.size
+                        rawTrips.add(
+                            PlannedTrip(
+                                index = s1, date = d, time = pmTime, kind = TripKind.WORK_TO_STOP,
+                                fromStation = workLabel, toStation = stopName,
+                                label = "下班→${side.workdayStopLabel}", fareYuan = side.fareWorkToStop,
+                                effectiveQrCost = effCost(side.fareWorkToStop, false)
+                            )
                         )
-                    )
-                    indices.add(s1)
+                        indices.add(s1)
 
-                    val s2 = rawTrips.size
+                        val s2 = rawTrips.size
+                        rawTrips.add(
+                            PlannedTrip(
+                                index = s2, date = d, time = pmTime.plusMinutes(40), kind = TripKind.STOP_TO_HOME,
+                                fromStation = stopName, toStation = homeLabel,
+                                label = "${side.workdayStopLabel}→回家", fareYuan = side.fareStopToHome,
+                                effectiveQrCost = effCost(side.fareStopToHome, pmBus),
+                                hasBusTransferDiscount = pmBus
+                            )
+                        )
+                        indices.add(s2)
+                    } else {
+                        val pmIdx = rawTrips.size
+                        rawTrips.add(
+                            PlannedTrip(
+                                index = pmIdx, date = d, time = pmTime, kind = TripKind.PM_COMMUTE,
+                                fromStation = workLabel, toStation = homeLabel,
+                                label = if (leg == "BACK") "周返程" else "下班通勤", fareYuan = profile.fareCommute,
+                                effectiveQrCost = effCost(profile.fareCommute, pmBus),
+                                hasBusTransferDiscount = pmBus
+                            )
+                        )
+                        indices.add(pmIdx)
+                    }
+                }
+
+                val extraDaily = if (leg != "GO" && leg != "BACK") (profile.dailyTrips - 2).coerceIn(0, 4) else 0
+                for (ex in 0 until extraDaily) {
+                    val exIdx = rawTrips.size
                     rawTrips.add(
                         PlannedTrip(
-                            index = s2, date = d, time = pmTime.plusMinutes(40), kind = TripKind.STOP_TO_HOME,
-                            fromStation = side.workdayStopName, toStation = profile.homeStation,
-                            label = "${side.workdayStopLabel}→回家", fareYuan = side.fareStopToHome,
-                            effectiveQrCost = effCost(side.fareStopToHome, pmBus),
-                            hasBusTransferDiscount = pmBus
+                            index = exIdx, date = d, time = LocalTime.of(13 + ex * 2, 30), kind = TripKind.PM_COMMUTE,
+                            fromStation = workLabel, toStation = homeLabel,
+                            label = "日间外勤${ex + 1}", fareYuan = profile.fareCommute,
+                            effectiveQrCost = effCost(profile.fareCommute, false)
                         )
                     )
-                    indices.add(s2)
-                } else {
-                    val pmIdx = rawTrips.size
+                    indices.add(exIdx)
+                }
+            }
+
+            // 寒暑假外出游玩 / 辅导班坐地铁
+            val sbOut = profile.studentBreaks
+            if (!work && (note == "寒假" || note == "暑假") && sbOut.enabled && sbOut.breakOutingEnabled) {
+                val outDays = when (sbOut.breakOutingPerWeek) {
+                    1 -> setOf(6)
+                    2 -> setOf(3, 6)
+                    else -> setOf(2, 4, 6)
+                }
+                if (outDays.contains(d.dayOfWeek.value)) {
+                    val bf = sbOut.breakOutingFareYuan.coerceAtLeast(3)
+                    val gIdx = rawTrips.size
                     rawTrips.add(
                         PlannedTrip(
-                            index = pmIdx, date = d, time = pmTime, kind = TripKind.PM_COMMUTE,
-                            fromStation = profile.workStation, toStation = profile.homeStation,
-                            label = "下班通勤", fareYuan = profile.fareCommute,
-                            effectiveQrCost = effCost(profile.fareCommute, pmBus),
-                            hasBusTransferDiscount = pmBus
+                            index = gIdx, date = d, time = LocalTime.of(10, 30), kind = TripKind.WEEKEND_GO,
+                            fromStation = homeLabel, toStation = "假期外出",
+                            label = "${note}外出去程", fareYuan = bf,
+                            effectiveQrCost = effCost(bf, false)
                         )
                     )
-                    indices.add(pmIdx)
+                    indices.add(gIdx)
+                    val bIdx = rawTrips.size
+                    rawTrips.add(
+                        PlannedTrip(
+                            index = bIdx, date = d, time = LocalTime.of(17, 0), kind = TripKind.WEEKEND_BACK,
+                            fromStation = "假期外出", toStation = homeLabel,
+                            label = "${note}外出返程", fareYuan = bf,
+                            effectiveQrCost = effCost(bf, false)
+                        )
+                    )
+                    indices.add(bIdx)
                 }
             }
 
@@ -244,8 +373,8 @@ object UniversalMetroPlanner {
         val active = if (tracker.hasActivePass) tracker.activePass else null
         val (resolvedTrips, rawPasses) = solveOptimalPassPlan(rawTrips, active, tiers)
 
-        // 第一性原理增强 4：跨长假零损耗卡点识别
-        val (annotatedPasses, holidayInsights, zeroWasteDays) = annotateHolidayZeroWaste(rawPasses)
+        // 第一性原理增强 4：跨长假 / 寒暑假零损耗卡点识别
+        val (annotatedPasses, holidayInsights, zeroWasteDays) = annotateHolidayZeroWaste(rawPasses, profile.studentBreaks)
 
         val qrTrips = resolvedTrips.filter { it.payChoice == PayChoice.NORMAL_QR }
         val comboQrFuture = computeNormalWithDiscounts(qrTrips, promo)
@@ -630,23 +759,37 @@ object UniversalMetroPlanner {
     }
 
     private fun annotateHolidayZeroWaste(
-        passes: List<RecommendedPass>
+        passes: List<RecommendedPass>,
+        studentBreaks: StudentBreaksConfig = StudentBreaksConfig()
     ): Triple<List<RecommendedPass>, List<String>, Int> {
         if (passes.size < 2) return Triple(passes, emptyList(), 0)
         val out = passes.toMutableList()
         val insights = ArrayList<String>()
         var totalSavedDays = 0
+        val allBlocks = ChinaHolidayCalendar.blocks2027.toMutableList()
+        if (studentBreaks.enabled) {
+            if (studentBreaks.winterEnabled) {
+                runCatching {
+                    allBlocks.add(ChinaHolidayCalendar.HolidayBlock("寒假", LocalDate.parse(studentBreaks.winterStart), LocalDate.parse(studentBreaks.winterEnd)))
+                }
+            }
+            if (studentBreaks.summerEnabled) {
+                runCatching {
+                    allBlocks.add(ChinaHolidayCalendar.HolidayBlock("暑假", LocalDate.parse(studentBreaks.summerStart), LocalDate.parse(studentBreaks.summerEnd)))
+                }
+            }
+        }
 
         for (i in 0 until out.size - 1) {
             val prevEnd = out[i].lastUsedDate
             val nextStart = out[i + 1].activateDate
             val gapDays = ChronoUnit.DAYS.between(prevEnd, nextStart).toInt() - 1
             if (gapDays >= 2) {
-                val hitBlocks = ChinaHolidayCalendar.blocks2027.filter { b ->
+                val hitBlocks = allBlocks.filter { b ->
                     !b.end.isBefore(prevEnd.plusDays(1)) && !b.start.isAfter(nextStart.minusDays(1))
                 }
                 val label = if (hitBlocks.isNotEmpty()) {
-                    val names = hitBlocks.joinToString("/") { it.name }
+                    val names = hitBlocks.map { it.name }.distinct().joinToString("/")
                     "避开${names}长假，省下 $gapDays 天有效期零空耗"
                 } else {
                     "衔接空档省下 $gapDays 天无通勤期"

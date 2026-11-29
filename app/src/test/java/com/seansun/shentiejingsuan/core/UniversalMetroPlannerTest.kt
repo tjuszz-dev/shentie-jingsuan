@@ -51,4 +51,58 @@ class UniversalMetroPlannerTest {
         assertTrue("突发长假应推荐退票止损", diag.recommendRefundStopLoss)
         assertTrue("跨春节/国庆应识别出长假零空耗天数", res.totalHolidayZeroWasteDays >= 7)
     }
+
+    @Test
+    fun studentBreaksWeeklyOnceShiftAndHighFreqSales_allWorkAccurately() {
+        // 1. 住校大学生/高校老师每周往返 1 次（周日去、周五回）+ 寒暑假：绝不应误推次票
+        val collegeResident = CommuteProfile(
+            fareCommute = 8,
+            workScheduleMode = WorkScheduleMode.WEEKLY_ONCE,
+            weeklyOnceGoWd = 7,
+            weeklyOnceBackWd = 5,
+            studentBreaks = StudentBreaksConfig(enabled = true, preset = "COLLEGE")
+        )
+        val resResident = UniversalMetroPlanner.calculate(collegeResident, UserTrackerState(), LocalDate.of(2026, 12, 1))
+        assertFalse("每周仅往返1次绝不能推荐买计次票", resResident.recommendPass)
+
+        // 2. 走读中小学生启用寒暑假后，跨寒暑假零空耗天数应远大于普通上班族，且开启寒暑假外出游玩后总趟数增加
+        val studentNoOut = CommuteProfile(
+            fareCommute = 7,
+            workScheduleMode = WorkScheduleMode.LEGAL_WITH_MAKEUP,
+            studentBreaks = StudentBreaksConfig(enabled = true, preset = "K12", breakOutingEnabled = false)
+        )
+        val studentWithOut = studentNoOut.copy(
+            studentBreaks = studentNoOut.studentBreaks.copy(breakOutingEnabled = true, breakOutingPerWeek = 2, breakOutingFareYuan = 5)
+        )
+        val resNoOut = UniversalMetroPlanner.calculate(studentNoOut, UserTrackerState(), LocalDate.of(2026, 12, 1))
+        val resWithOut = UniversalMetroPlanner.calculate(studentWithOut, UserTrackerState(), LocalDate.of(2026, 12, 1))
+        assertTrue("启用寒暑假应大幅增加零空耗衔接天数", resNoOut.totalHolidayZeroWasteDays >= 60)
+        assertTrue("开启寒暑假外出游玩后应增加假期地铁趟数", resWithOut.totalTrips > resNoOut.totalTrips + 20)
+
+        // 3. 医护/机场 做1休1 轮班制（无视法定节假日）
+        val shiftWorker = CommuteProfile(
+            fareCommute = 8,
+            workScheduleMode = WorkScheduleMode.CUSTOM,
+            customSubMode = CustomScheduleSubMode.SHIFT,
+            shiftWorkDays = 1,
+            shiftRestDays = 1,
+            followLegalHolidays = false,
+            planStartDate = "2026-12-01",
+            planEndDate = "2026-12-30"
+        )
+        val resShift = UniversalMetroPlanner.calculate(shiftWorker, UserTrackerState(), LocalDate.of(2026, 12, 1))
+        assertEquals("30天做1休1应正好15个上班日", 15, resShift.workdayCount)
+
+        // 4. 高频跑外勤/销售（每日4趟，6元单程）：应推荐 90 次票
+        val salesHighFreq = CommuteProfile(
+            fareCommute = 6,
+            workScheduleMode = WorkScheduleMode.LEGAL_NO_MAKEUP,
+            dailyTrips = 4,
+            planStartDate = "2026-12-01",
+            planEndDate = "2026-12-31"
+        )
+        val resSales = UniversalMetroPlanner.calculate(salesHighFreq, UserTrackerState(), LocalDate.of(2026, 12, 1))
+        assertTrue("高频外勤每日4趟应推荐计次票", resSales.recommendPass)
+        assertEquals("高频外勤应推荐90次票", 90, resSales.recommendedPasses.first().tierRides)
+    }
 }

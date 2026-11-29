@@ -5,6 +5,7 @@
     <view class="rule-p">• 满额九折：普通码单自然月满 90 元后享 9 折。</view>
     <view class="rule-p">• 计次票四档：35次190元（5.43/次）、45次210元（4.67/次）、60次270元（4.50/次）、90次390元（4.33/次）。</view>
     <view class="rule-p">• 有效期：购后7日内激活，激活起30个自然日有效；乘车页底部手动切换「计次票码 / 普通码」。</view>
+    <view class="rule-p">• 短期出差/旅游：单日票价超 18 元选一日票，三日超 45 元选三日票；市域机场线暂不适用地铁计次票。</view>
   </view>
 
   <view class="card app-promo" bindtap="onGetApp">

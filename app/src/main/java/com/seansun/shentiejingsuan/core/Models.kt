@@ -37,10 +37,31 @@ enum class PassChannel(val label: String, val passBadge: String, val qrBadge: St
 
 @Serializable
 enum class WorkScheduleMode(val title: String, val subtitle: String) {
-    LEGAL_WITH_MAKEUP("标准法定作息（含调休补班）", "周末双休，法定节假日放假，国家公布的调休周末正常上班"),
-    LEGAL_NO_MAKEUP("双休不补班（外企/弹性）", "周六周日固定休息，法定节假日放假，调休周末也不上班"),
-    SINGLE_SUNDAY_OFF("单休制（周日休）", "周一至周六上班，周日及法定节假日休息")
+    LEGAL_WITH_MAKEUP("双休+法定调休", "周末双休，法定假休息，调休周末补班"),
+    LEGAL_NO_MAKEUP("双休免补班（外企/弹性）", "周六周日固定休，法定假休，免补班"),
+    ALTERNATING_WEEKS("大小周（互联网/制造）", "单周六上班、双周双休交替"),
+    SINGLE_SUNDAY_OFF("单休制（周日休）", "周一至周六上班，周日及法定假休"),
+    WEEKLY_ONCE("每周往返1次（住校生/高校老师）", "去程日进校、返程日回家，每周仅1个往返"),
+    CUSTOM("自定义（星期多选 / 做N休M轮班）", "自由勾选通勤日或医护/机场轮班，支持每日多趟")
 }
+
+@Serializable
+enum class CustomScheduleSubMode { WEEKDAYS, SHIFT }
+
+@Serializable
+data class StudentBreaksConfig(
+    val enabled: Boolean = false,
+    val preset: String = "K12", // K12 | COLLEGE | CUSTOM
+    val winterEnabled: Boolean = true,
+    val winterStart: String = "2027-01-23",
+    val winterEnd: String = "2027-02-21",
+    val summerEnabled: Boolean = true,
+    val summerStart: String = "2027-07-01",
+    val summerEnd: String = "2027-08-31",
+    val breakOutingEnabled: Boolean = false,
+    val breakOutingPerWeek: Int = 2,
+    val breakOutingFareYuan: Int = 5
+)
 
 @Serializable
 enum class BusTransferMode(val legsPerDay: Int, val title: String, val desc: String) {
@@ -85,6 +106,17 @@ data class CommuteProfile(
     val routeHint: String = "点击上方选择常坐起终点地铁站",
     val fareCommute: Int = 5,
     val workScheduleMode: WorkScheduleMode = WorkScheduleMode.LEGAL_WITH_MAKEUP,
+    val biweeklyOddSatWork: Boolean = true,
+    val weeklyOnceGoWd: Int = 1,
+    val weeklyOnceBackWd: Int = 5,
+    val customSubMode: CustomScheduleSubMode = CustomScheduleSubMode.WEEKDAYS,
+    val customWorkdays: Set<Int> = setOf(1, 2, 3, 4, 5),
+    val shiftWorkDays: Int = 2,
+    val shiftRestDays: Int = 2,
+    val dailyTrips: Int = 2,
+    val followLegalHolidays: Boolean = true,
+    val followLegalMakeup: Boolean = true,
+    val studentBreaks: StudentBreaksConfig = StudentBreaksConfig(),
     val passChannel: PassChannel = PassChannel.METRO_DADUHUI,
     // 第一性原理增强 1：公交换乘 1 元机会成本
     val busTransferMode: BusTransferMode = BusTransferMode.NONE,

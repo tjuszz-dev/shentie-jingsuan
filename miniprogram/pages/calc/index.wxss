@@ -41,3 +41,13 @@
   display: flex; flex-wrap: wrap; gap: 8rpx; margin-top: 10rpx;
   font-size: 23rpx; color: #3730A3; font-weight: 500;
 }
+.mini-picker {
+  flex: 1; background: #FFFFFF; border: 2rpx solid #E2E8F0; border-radius: 12rpx;
+  padding: 12rpx 16rpx; text-align: center; font-size: 25rpx;
+}
+.break-row { display: flex; align-items: center; justify-content: space-between; gap: 10rpx; }
+.break-dates { display: flex; align-items: center; gap: 8rpx; flex: 1; justify-content: flex-end; }
+.date-chip {
+  background: #FFFFFF; border: 2rpx solid #CBD5E1; border-radius: 10rpx;
+  padding: 8rpx 12rpx; font-size: 22rpx; font-weight: 600; color: #0F172A;
+}

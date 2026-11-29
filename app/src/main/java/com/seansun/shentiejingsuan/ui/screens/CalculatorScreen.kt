@@ -1,5 +1,6 @@
 package com.seansun.shentiejingsuan.ui.screens
 
+import com.seansun.shentiejingsuan.core.CustomScheduleSubMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -180,22 +181,184 @@ fun CalculatorScreen(
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("二、休息日与调休制度", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    WorkScheduleMode.entries.forEach { mode ->
+                    Text("二、作息制度与寒暑假", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        WorkScheduleMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = profile.workScheduleMode == mode,
+                                onClick = { viewModel.updateProfile { it.copy(workScheduleMode = mode) } },
+                                label = { Text(mode.title.substringBefore("（"), fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    if (profile.workScheduleMode == WorkScheduleMode.ALTERNATING_WEEKS) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = profile.biweeklyOddSatWork,
+                                onClick = { viewModel.updateProfile { it.copy(biweeklyOddSatWork = true) } },
+                                label = { Text("单周六上班 / 双周双休", fontSize = 12.sp) }
+                            )
+                            FilterChip(
+                                selected = !profile.biweeklyOddSatWork,
+                                onClick = { viewModel.updateProfile { it.copy(biweeklyOddSatWork = false) } },
+                                label = { Text("双周六上班 / 单周双休", fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    if (profile.workScheduleMode == WorkScheduleMode.WEEKLY_ONCE) {
+                        val wdNames = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+                        Text("去程日（家→校/公司）：", fontSize = 12.sp, color = Color(0xFF64748B))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            wdNames.forEachIndexed { idx, lb ->
+                                FilterChip(
+                                    selected = profile.weeklyOnceGoWd == idx + 1,
+                                    onClick = { viewModel.updateProfile { it.copy(weeklyOnceGoWd = idx + 1) } },
+                                    label = { Text(lb, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                        Text("返程日（校/公司→家）：", fontSize = 12.sp, color = Color(0xFF64748B))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            wdNames.forEachIndexed { idx, lb ->
+                                FilterChip(
+                                    selected = profile.weeklyOnceBackWd == idx + 1,
+                                    onClick = { viewModel.updateProfile { it.copy(weeklyOnceBackWd = idx + 1) } },
+                                    label = { Text(lb, fontSize = 11.sp) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (profile.workScheduleMode == WorkScheduleMode.CUSTOM) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = profile.customSubMode == CustomScheduleSubMode.WEEKDAYS,
+                                onClick = { viewModel.updateProfile { it.copy(customSubMode = CustomScheduleSubMode.WEEKDAYS) } },
+                                label = { Text("按星期多选", fontSize = 12.sp) }
+                            )
+                            FilterChip(
+                                selected = profile.customSubMode == CustomScheduleSubMode.SHIFT,
+                                onClick = { viewModel.updateProfile { it.copy(customSubMode = CustomScheduleSubMode.SHIFT, followLegalHolidays = false) } },
+                                label = { Text("轮班(做N休M)", fontSize = 12.sp) }
+                            )
+                        }
+                        if (profile.customSubMode == CustomScheduleSubMode.WEEKDAYS) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf("一", "二", "三", "四", "五", "六", "日").forEachIndexed { idx, lb ->
+                                    val wd = idx + 1
+                                    val on = profile.customWorkdays.contains(wd)
+                                    FilterChip(
+                                        selected = on,
+                                        onClick = {
+                                            viewModel.updateProfile { p ->
+                                                val next = if (on) p.customWorkdays - wd else p.customWorkdays + wd
+                                                p.copy(customWorkdays = next)
+                                            }
+                                        },
+                                        label = { Text("周$lb", fontSize = 11.sp) }
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("法定假休", fontSize = 12.sp)
+                                    Switch(checked = profile.followLegalHolidays, onCheckedChange = { v -> viewModel.updateProfile { it.copy(followLegalHolidays = v) } })
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("调休补班", fontSize = 12.sp)
+                                    Switch(checked = profile.followLegalMakeup, onCheckedChange = { v -> viewModel.updateProfile { it.copy(followLegalMakeup = v) } })
+                                }
+                            }
+                        } else {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1 to 1, 2 to 2, 4 to 2, 5 to 2).forEach { (w, r) ->
+                                    FilterChip(
+                                        selected = profile.shiftWorkDays == w && profile.shiftRestDays == r,
+                                        onClick = { viewModel.updateProfile { it.copy(shiftWorkDays = w, shiftRestDays = r, followLegalHolidays = false) } },
+                                        label = { Text("做${w}休${r}", fontSize = 12.sp) }
+                                    )
+                                }
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("遇法定节假日休息", fontSize = 12.sp)
+                                Switch(checked = profile.followLegalHolidays, onCheckedChange = { v -> viewModel.updateProfile { it.copy(followLegalHolidays = v) } })
+                            }
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf(2 to "每日2趟", 3 to "每日3趟", 4 to "每日4趟(高频)").forEach { (cnt, lb) ->
+                                FilterChip(
+                                    selected = profile.dailyTrips == cnt,
+                                    onClick = { viewModel.updateProfile { it.copy(dailyTrips = cnt) } },
+                                    label = { Text(lb, fontSize = 12.sp) }
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    val sb = profile.studentBreaks
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("寒暑假免通勤（学生 / 教师）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                        Switch(
+                            checked = sb.enabled,
+                            onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(enabled = v)) } }
+                        )
+                    }
+                    if (sb.enabled) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(
+                                selected = sb.preset == "K12",
+                                onClick = {
+                                    viewModel.updateProfile {
+                                        it.copy(studentBreaks = it.studentBreaks.copy(preset = "K12", winterEnabled = true, winterStart = "2027-01-23", winterEnd = "2027-02-21", summerEnabled = true, summerStart = "2027-07-01", summerEnd = "2027-08-31"))
+                                    }
+                                },
+                                label = { Text("中小学预设", fontSize = 12.sp) }
+                            )
+                            FilterChip(
+                                selected = sb.preset == "COLLEGE",
+                                onClick = {
+                                    viewModel.updateProfile {
+                                        it.copy(studentBreaks = it.studentBreaks.copy(preset = "COLLEGE", winterEnabled = true, winterStart = "2027-01-16", winterEnd = "2027-02-28", summerEnabled = true, summerStart = "2027-07-06", summerEnd = "2027-09-05"))
+                                    }
+                                },
+                                label = { Text("高校师生预设", fontSize = 12.sp) }
+                            )
+                        }
+                        Text("寒假：${if (sb.winterEnabled) "${sb.winterStart} ~ ${sb.winterEnd}" else "未启用"}  |  暑假：${if (sb.summerEnabled) "${sb.summerStart} ~ ${sb.summerEnd}" else "未启用"}", fontSize = 11.sp, color = Color(0xFF475569))
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.updateProfile { it.copy(workScheduleMode = mode) } }
-                                .padding(vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            RadioButton(
-                                selected = profile.workScheduleMode == mode,
-                                onClick = { viewModel.updateProfile { it.copy(workScheduleMode = mode) } }
+                            Text("寒暑假外出游玩坐地铁", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Switch(
+                                checked = sb.breakOutingEnabled,
+                                onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingEnabled = v)) } }
                             )
-                            Column {
-                                Text(mode.title, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(mode.subtitle, fontSize = 12.sp, color = Color(0xFF64748B))
+                        }
+                        if (sb.breakOutingEnabled) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(1, 2, 3).forEach { pw ->
+                                    FilterChip(
+                                        selected = sb.breakOutingPerWeek == pw,
+                                        onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingPerWeek = pw)) } },
+                                        label = { Text("每周${pw}次往返", fontSize = 11.sp) }
+                                    )
+                                }
+                                listOf(4, 5, 6, 7).forEach { bf ->
+                                    FilterChip(
+                                        selected = sb.breakOutingFareYuan == bf,
+                                        onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingFareYuan = bf)) } },
+                                        label = { Text("均${bf}元", fontSize = 11.sp) }
+                                    )
+                                }
                             }
                         }
                     }

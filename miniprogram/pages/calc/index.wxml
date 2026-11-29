@@ -58,19 +58,125 @@
       <view wx:for="{{scheduleModes}}" wx:key="id" class="chip {{profile.workScheduleMode === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onSelectMode">{{item.title}}</view>
     </view>
 
-    <view wx:if="{{profile.workScheduleMode === 'CUSTOM'}}" class="custom-box">
-      <view class="sub-text">每周通勤日（多选）</view>
-      <view class="day-grid">
-        <view wx:for="{{customDayItems}}" wx:key="v" class="day-pill {{item.active ? 'day-pill-on' : ''}}" data-wd="{{item.v}}" bindtap="onToggleCustomDay">{{item.t}}</view>
+    <view wx:if="{{profile.workScheduleMode === 'ALTERNATING_WEEKS'}}" class="custom-box">
+      <view class="chip-wrap" style="margin-top:0;">
+        <view class="chip {{profile.biweeklyOddSatWork !== false ? 'chip-active' : ''}}" data-odd="1" bindtap="onToggleBiweeklyAnchor">单周六上班 / 双周双休</view>
+        <view class="chip {{profile.biweeklyOddSatWork === false ? 'chip-active' : ''}}" data-odd="0" bindtap="onToggleBiweeklyAnchor">双周六上班 / 单周双休</view>
       </view>
-      <view class="switch-inline-row">
-        <view class="row-between" style="flex:1;">
-          <text style="font-size:24rpx;">法定假休息</text>
+    </view>
+
+    <view wx:if="{{profile.workScheduleMode === 'WEEKLY_ONCE'}}" class="custom-box">
+      <view class="row-between" style="gap: 14rpx;">
+        <picker mode="selector" range="{{wdPickerNames}}" value="{{(profile.weeklyOnceGoWd || 1) - 1}}" bindchange="onPickGoWd" class="mini-picker">
+          <text class="sub-text">去程 </text>
+          <text style="font-weight:700;color:#1D4ED8;">{{wdPickerNames[(profile.weeklyOnceGoWd || 1) - 1]}} ▾</text>
+        </picker>
+        <picker mode="selector" range="{{wdPickerNames}}" value="{{(profile.weeklyOnceBackWd || 5) - 1}}" bindchange="onPickBackWd" class="mini-picker">
+          <text class="sub-text">返程 </text>
+          <text style="font-weight:700;color:#1D4ED8;">{{wdPickerNames[(profile.weeklyOnceBackWd || 5) - 1]}} ▾</text>
+        </picker>
+      </view>
+    </view>
+
+    <view wx:if="{{profile.workScheduleMode === 'CUSTOM'}}" class="custom-box">
+      <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
+        <view class="chip {{(profile.customSubMode || 'WEEKDAYS') === 'WEEKDAYS' ? 'chip-active' : ''}}" data-sub="WEEKDAYS" bindtap="onPickCustomSub">按星期多选</view>
+        <view class="chip {{profile.customSubMode === 'SHIFT' ? 'chip-active' : ''}}" data-sub="SHIFT" bindtap="onPickCustomSub">轮班(做N休M)</view>
+      </view>
+
+      <block wx:if="{{(profile.customSubMode || 'WEEKDAYS') === 'WEEKDAYS'}}">
+        <view class="day-grid">
+          <view wx:for="{{customDayItems}}" wx:key="v" class="day-pill {{item.active ? 'day-pill-on' : ''}}" data-wd="{{item.v}}" bindtap="onToggleCustomDay">{{item.t}}</view>
+        </view>
+        <view class="switch-inline-row">
+          <view class="row-between" style="flex:1;">
+            <text style="font-size:24rpx;">法定假休息</text>
+            <switch checked="{{profile.followLegalHolidays}}" color="#1D4ED8" bindchange="onToggleHoliday" style="transform:scale(0.78);" />
+          </view>
+          <view class="row-between" style="flex:1;">
+            <text style="font-size:24rpx;">调休周末补班</text>
+            <switch checked="{{profile.followLegalMakeup}}" color="#1D4ED8" bindchange="onToggleMakeup" style="transform:scale(0.78);" />
+          </view>
+        </view>
+      </block>
+
+      <block wx:else>
+        <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
+          <view wx:for="{{shiftPresets}}" wx:key="t" class="chip {{profile.shiftWorkDays === item.w && profile.shiftRestDays === item.r ? 'chip-active' : ''}}" data-w="{{item.w}}" data-r="{{item.r}}" bindtap="onPickShiftPreset">{{item.t}}</view>
+        </view>
+        <view class="row-between" style="margin-bottom:10rpx;">
+          <view class="row-between" style="gap:10rpx;">
+            <text style="font-size:24rpx;">上班</text>
+            <view class="chip" data-field="shiftWorkDays" data-delta="-1" bindtap="onStepShift">-</view>
+            <text style="font-weight:700;">{{profile.shiftWorkDays || 2}}天</text>
+            <view class="chip" data-field="shiftWorkDays" data-delta="1" bindtap="onStepShift">+</view>
+          </view>
+          <view class="row-between" style="gap:10rpx;">
+            <text style="font-size:24rpx;">休息</text>
+            <view class="chip" data-field="shiftRestDays" data-delta="-1" bindtap="onStepShift">-</view>
+            <text style="font-weight:700;">{{profile.shiftRestDays || 2}}天</text>
+            <view class="chip" data-field="shiftRestDays" data-delta="1" bindtap="onStepShift">+</view>
+          </view>
+        </view>
+        <view class="row-between">
+          <text style="font-size:24rpx;">遇法定节假日休息</text>
           <switch checked="{{profile.followLegalHolidays}}" color="#1D4ED8" bindchange="onToggleHoliday" style="transform:scale(0.78);" />
         </view>
-        <view class="row-between" style="flex:1;">
-          <text style="font-size:24rpx;">调休周末补班</text>
-          <switch checked="{{profile.followLegalMakeup}}" color="#1D4ED8" bindchange="onToggleMakeup" style="transform:scale(0.78);" />
+      </block>
+
+      <view class="divider" style="margin:14rpx 0;"></view>
+      <view class="row-between">
+        <text style="font-size:24rpx;font-weight:600;">每日趟数</text>
+        <view class="chip-wrap" style="margin-top:0;">
+          <view wx:for="{{dailyTripOptions}}" wx:key="v" class="chip {{(profile.dailyTrips || 2) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickDailyTrips">{{item.t}}</view>
+        </view>
+      </view>
+    </view>
+
+    <view class="divider"></view>
+    <view class="row-between">
+      <text class="field-lbl">寒暑假免通勤（学生 / 教师）</text>
+      <switch checked="{{profile.studentBreaks.enabled}}" color="#1D4ED8" bindchange="onToggleBreaks" style="transform:scale(0.8);" />
+    </view>
+    <view wx:if="{{profile.studentBreaks.enabled}}" class="custom-box">
+      <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
+        <view wx:for="{{breakPresets}}" wx:key="id" class="chip {{profile.studentBreaks.preset === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onPickBreakPreset">{{item.title}}预设</view>
+      </view>
+      <view class="break-row">
+        <view class="row-between" style="min-width:136rpx;">
+          <text style="font-size:24rpx;font-weight:600;">寒假</text>
+          <switch checked="{{profile.studentBreaks.winterEnabled}}" color="#1D4ED8" bindchange="onToggleWinter" style="transform:scale(0.72);" />
+        </view>
+        <view wx:if="{{profile.studentBreaks.winterEnabled}}" class="break-dates">
+          <picker mode="date" value="{{profile.studentBreaks.winterStart}}" bindchange="onWinterStart"><view class="date-chip">{{profile.studentBreaks.winterStart}}</view></picker>
+          <text class="sub-text">~</text>
+          <picker mode="date" value="{{profile.studentBreaks.winterEnd}}" bindchange="onWinterEnd"><view class="date-chip">{{profile.studentBreaks.winterEnd}}</view></picker>
+        </view>
+      </view>
+      <view class="break-row" style="margin-top:10rpx;">
+        <view class="row-between" style="min-width:136rpx;">
+          <text style="font-size:24rpx;font-weight:600;">暑假</text>
+          <switch checked="{{profile.studentBreaks.summerEnabled}}" color="#1D4ED8" bindchange="onToggleSummer" style="transform:scale(0.72);" />
+        </view>
+        <view wx:if="{{profile.studentBreaks.summerEnabled}}" class="break-dates">
+          <picker mode="date" value="{{profile.studentBreaks.summerStart}}" bindchange="onSummerStart"><view class="date-chip">{{profile.studentBreaks.summerStart}}</view></picker>
+          <text class="sub-text">~</text>
+          <picker mode="date" value="{{profile.studentBreaks.summerEnd}}" bindchange="onSummerEnd"><view class="date-chip">{{profile.studentBreaks.summerEnd}}</view></picker>
+        </view>
+      </view>
+      <view class="divider" style="margin:12rpx 0;"></view>
+      <view class="row-between">
+        <text style="font-size:24rpx;font-weight:600;">寒暑假外出游玩坐地铁</text>
+        <switch checked="{{profile.studentBreaks.breakOutingEnabled}}" color="#1D4ED8" bindchange="onToggleBreakOuting" style="transform:scale(0.76);" />
+      </view>
+      <view wx:if="{{profile.studentBreaks.breakOutingEnabled}}" style="margin-top:10rpx;">
+        <view class="chip-wrap" style="margin-top:0;margin-bottom:8rpx;">
+          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 1 ? 'chip-active' : ''}}" data-v="1" bindtap="onPickBreakOutingPerWk">每周1次往返</view>
+          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 2 ? 'chip-active' : ''}}" data-v="2" bindtap="onPickBreakOutingPerWk">每周2次往返</view>
+          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 3 ? 'chip-active' : ''}}" data-v="3" bindtap="onPickBreakOutingPerWk">每周3次往返</view>
+        </view>
+        <view class="chip-wrap" style="margin-top:0;">
+          <view wx:for="{{shortFares}}" wx:key="*this" class="chip {{(profile.studentBreaks.breakOutingFare || 5) === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onPickBreakOutingFare">均{{item}}元</view>
         </view>
       </view>
     </view>

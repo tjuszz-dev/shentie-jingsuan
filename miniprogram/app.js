@@ -6,10 +6,30 @@ function createDefaultProfile() {
     workStation: '',
     routeHint: '',
     fareCommute: 0,
-    workScheduleMode: 'LEGAL_WITH_MAKEUP', // LEGAL_WITH_MAKEUP | LEGAL_NO_MAKEUP | SINGLE_SUNDAY_OFF | CUSTOM
+    workScheduleMode: 'LEGAL_WITH_MAKEUP', // LEGAL_WITH_MAKEUP | LEGAL_NO_MAKEUP | ALTERNATING_WEEKS | SINGLE_SUNDAY_OFF | WEEKLY_ONCE | CUSTOM
+    biweeklyOddSatWork: true, // 大小周：true=单数周六上班，false=双数周六上班
+    weeklyOnceGoWd: 1,   // 1=周一 .. 7=周日
+    weeklyOnceBackWd: 5, // 5=周五
+    customSubMode: 'WEEKDAYS', // WEEKDAYS | SHIFT
     customWorkdays: [1, 2, 3, 4, 5],
+    shiftWorkDays: 2,
+    shiftRestDays: 2,
+    dailyTrips: 2, // 每日通勤趟数：2 / 3 / 4（跑外勤/销售解锁 60/90 次票）
     followLegalHolidays: true,
     followLegalMakeup: true,
+    studentBreaks: {
+      enabled: false,
+      preset: 'K12',
+      winterEnabled: true,
+      winterStart: '2027-01-23',
+      winterEnd: '2027-02-21',
+      summerEnabled: true,
+      summerStart: '2027-07-01',
+      summerEnd: '2027-08-31',
+      breakOutingEnabled: false,
+      breakOutingPerWeek: 2,
+      breakOutingFare: 5
+    },
     busLegs: 0,
     qrPromo: 0,
     commuteAmTime: '08:00',
@@ -43,6 +63,7 @@ App({
     return {
       ...def,
       ...saved,
+      studentBreaks: { ...def.studentBreaks, ...(saved.studentBreaks || {}) },
       sideTrip: { ...def.sideTrip, ...(saved.sideTrip || {}) }
     };
   },

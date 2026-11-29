@@ -10,8 +10,26 @@ Page({
     scheduleModes: [
       { id: 'LEGAL_WITH_MAKEUP', title: '双休+调休' },
       { id: 'LEGAL_NO_MAKEUP', title: '双休免补班' },
+      { id: 'ALTERNATING_WEEKS', title: '大小周' },
       { id: 'SINGLE_SUNDAY_OFF', title: '单休' },
-      { id: 'CUSTOM', title: '自定义' }
+      { id: 'WEEKLY_ONCE', title: '每周往返1次' },
+      { id: 'CUSTOM', title: '自定义/轮班' }
+    ],
+    shiftPresets: [
+      { w: 1, r: 1, t: '做1休1' },
+      { w: 2, r: 2, t: '做2休2' },
+      { w: 4, r: 2, t: '做4休2' },
+      { w: 5, r: 2, t: '做5休2' }
+    ],
+    dailyTripOptions: [
+      { v: 2, t: '2趟(往返)' },
+      { v: 3, t: '3趟' },
+      { v: 4, t: '4趟(高频)' }
+    ],
+    wdPickerNames: ['周一', '周二', '周三', '周四', '周五', '周六', '周日'],
+    breakPresets: [
+      { id: 'K12', title: '中小学', ws: '2027-01-23', we: '2027-02-21', ss: '2027-07-01', se: '2027-08-31' },
+      { id: 'COLLEGE', title: '高校师生', ws: '2027-01-16', we: '2027-02-28', ss: '2027-07-06', se: '2027-09-05' }
     ],
     busOptions: [
       { v: 0, t: '无' },
@@ -169,6 +187,97 @@ Page({
       p.workScheduleMode = 'CUSTOM';
       p.followLegalMakeup = e.detail.value;
     });
+  },
+  onToggleBiweeklyAnchor(e) {
+    const odd = e.currentTarget.dataset.odd === '1';
+    this.updateAndSave(p => { p.biweeklyOddSatWork = odd; });
+  },
+  onPickCustomSub(e) {
+    const sub = e.currentTarget.dataset.sub;
+    this.updateAndSave(p => {
+      p.workScheduleMode = 'CUSTOM';
+      p.customSubMode = sub;
+      if (sub === 'SHIFT') p.followLegalHolidays = false;
+    });
+  },
+  onPickShiftPreset(e) {
+    const w = Number(e.currentTarget.dataset.w);
+    const r = Number(e.currentTarget.dataset.r);
+    this.updateAndSave(p => {
+      p.workScheduleMode = 'CUSTOM';
+      p.customSubMode = 'SHIFT';
+      p.shiftWorkDays = w;
+      p.shiftRestDays = r;
+      p.followLegalHolidays = false;
+    });
+  },
+  onStepShift(e) {
+    const field = e.currentTarget.dataset.field;
+    const delta = Number(e.currentTarget.dataset.delta);
+    this.updateAndSave(p => {
+      p.workScheduleMode = 'CUSTOM';
+      p.customSubMode = 'SHIFT';
+      p[field] = Math.max(1, Math.min(14, Number(p[field] || 2) + delta));
+    });
+  },
+  onPickDailyTrips(e) {
+    const v = Number(e.currentTarget.dataset.v);
+    this.updateAndSave(p => { p.dailyTrips = v; });
+  },
+  onPickGoWd(e) {
+    const wd = Number(e.detail.value) + 1;
+    this.updateAndSave(p => { p.weeklyOnceGoWd = wd; });
+  },
+  onPickBackWd(e) {
+    const wd = Number(e.detail.value) + 1;
+    this.updateAndSave(p => { p.weeklyOnceBackWd = wd; });
+  },
+  onToggleBreaks(e) {
+    this.updateAndSave(p => { p.studentBreaks.enabled = e.detail.value; });
+  },
+  onPickBreakPreset(e) {
+    const id = e.currentTarget.dataset.id;
+    const preset = this.data.breakPresets.find(x => x.id === id);
+    if (!preset) return;
+    this.updateAndSave(p => {
+      p.studentBreaks.enabled = true;
+      p.studentBreaks.preset = id;
+      p.studentBreaks.winterEnabled = true;
+      p.studentBreaks.winterStart = preset.ws;
+      p.studentBreaks.winterEnd = preset.we;
+      p.studentBreaks.summerEnabled = true;
+      p.studentBreaks.summerStart = preset.ss;
+      p.studentBreaks.summerEnd = preset.se;
+    });
+  },
+  onToggleWinter(e) {
+    this.updateAndSave(p => { p.studentBreaks.winterEnabled = e.detail.value; });
+  },
+  onWinterStart(e) {
+    this.updateAndSave(p => { p.studentBreaks.winterStart = e.detail.value; p.studentBreaks.preset = 'CUSTOM'; });
+  },
+  onWinterEnd(e) {
+    this.updateAndSave(p => { p.studentBreaks.winterEnd = e.detail.value; p.studentBreaks.preset = 'CUSTOM'; });
+  },
+  onToggleSummer(e) {
+    this.updateAndSave(p => { p.studentBreaks.summerEnabled = e.detail.value; });
+  },
+  onSummerStart(e) {
+    this.updateAndSave(p => { p.studentBreaks.summerStart = e.detail.value; p.studentBreaks.preset = 'CUSTOM'; });
+  },
+  onSummerEnd(e) {
+    this.updateAndSave(p => { p.studentBreaks.summerEnd = e.detail.value; p.studentBreaks.preset = 'CUSTOM'; });
+  },
+  onToggleBreakOuting(e) {
+    this.updateAndSave(p => { p.studentBreaks.breakOutingEnabled = e.detail.value; });
+  },
+  onPickBreakOutingPerWk(e) {
+    const v = Number(e.currentTarget.dataset.v);
+    this.updateAndSave(p => { p.studentBreaks.breakOutingPerWeek = v; });
+  },
+  onPickBreakOutingFare(e) {
+    const f = Number(e.currentTarget.dataset.fare);
+    this.updateAndSave(p => { p.studentBreaks.breakOutingFare = f; });
   },
 
   onPickBus(e) {
