@@ -34,7 +34,7 @@
   },
   "compileType": "miniprogram",
   "libVersion": "3.5.0",
-  "appid": "wx0e4ee88b0ef8ff36",
+  "appid": "touristappid",
   "projectname": "沪上通勤精算",
   "condition": {}
 }

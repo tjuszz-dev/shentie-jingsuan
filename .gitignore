@@ -13,3 +13,6 @@ keystore/
 *.keystore
 *.apk
 *.aab
+
+# WeChat Mini Program private local config (keeps personal AppID out of public repo)
+miniprogram/project.private.config.json
