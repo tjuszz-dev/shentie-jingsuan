@@ -209,11 +209,34 @@ fun CalculatorScreen(
 
                     Text("估算路线：${profile.routeHint}", fontSize = 12.sp, color = Color(0xFF64748B))
 
-                    Text("单程标准票价（点击可按官方实际票价精准微调）：", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("单程标准票价：", fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     FareChipRow(
                         selectedFare = profile.fareCommute,
                         onSelectFare = { f -> viewModel.updateProfile { it.copy(fareCommute = f) } }
                     )
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("日常公交换乘（次票不享换乘立减1元）：", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BusTransferMode.entries.forEach { bm ->
+                            FilterChip(
+                                selected = profile.busTransferMode == bm,
+                                onClick = { viewModel.updateProfile { it.copy(busTransferMode = bm) } },
+                                label = { Text(bm.title.substringBefore("（"), fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
+                    Text("普通码单趟乘车立减券：", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0.0 to "无券", 0.5 to "-0.5元", 1.0 to "-1元", 1.5 to "-1.5元", 2.0 to "-2元").forEach { (v, lb) ->
+                            FilterChip(
+                                selected = profile.qrPromoDiscountYuan == v,
+                                onClick = { viewModel.updateProfile { it.copy(qrPromoDiscountYuan = v) } },
+                                label = { Text(lb, fontSize = 12.sp) }
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -341,74 +364,76 @@ fun CalculatorScreen(
                         }
                     }
 
-                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    val sb = profile.studentBreaks
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("寒暑假免通勤（学生 / 教师）", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Switch(
-                            checked = sb.enabled,
-                            onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(enabled = v)) } }
-                        )
-                    }
-                    if (sb.enabled) {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(
-                                selected = sb.preset == "K12",
-                                onClick = {
-                                    viewModel.updateProfile {
-                                        it.copy(studentBreaks = it.studentBreaks.copy(preset = "K12", winterEnabled = true, winterStart = "2027-01-23", winterEnd = "2027-02-21", summerEnabled = true, summerStart = "2027-07-01", summerEnd = "2027-08-31"))
-                                    }
-                                },
-                                label = { Text("中小学预设", fontSize = 12.sp) }
-                            )
-                            FilterChip(
-                                selected = sb.preset == "COLLEGE",
-                                onClick = {
-                                    viewModel.updateProfile {
-                                        it.copy(studentBreaks = it.studentBreaks.copy(preset = "COLLEGE", winterEnabled = true, winterStart = "2027-01-16", winterEnd = "2027-02-28", summerEnabled = true, summerStart = "2027-07-06", summerEnd = "2027-09-05"))
-                                    }
-                                },
-                                label = { Text("高校师生预设", fontSize = 12.sp) }
-                            )
-                        }
-                        Text("寒假：${if (sb.winterEnabled) "${sb.winterStart} ~ ${sb.winterEnd}" else "未启用"}  |  暑假：${if (sb.summerEnabled) "${sb.summerStart} ~ ${sb.summerEnd}" else "未启用"}", fontSize = 11.sp, color = Color(0xFF475569))
+                    if (profile.userRole != UserRole.COMMUTER) {
+                        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                        val sb = profile.studentBreaks
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("寒暑假外出游玩坐地铁", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                            Text("寒暑假免${profile.userRole.actionLabel}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Switch(
-                                checked = sb.breakOutingEnabled,
-                                onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingEnabled = v)) } }
+                                checked = sb.enabled,
+                                onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(enabled = v)) } }
                             )
                         }
-                        if (sb.breakOutingEnabled) {
+                        if (sb.enabled) {
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                listOf(1, 2, 3).forEach { pw ->
-                                    FilterChip(
-                                        selected = sb.breakOutingPerWeek == pw,
-                                        onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingPerWeek = pw)) } },
-                                        label = { Text("每周${pw}次往返", fontSize = 11.sp) }
-                                    )
-                                }
-                                listOf(4, 5, 6, 7).forEach { bf ->
-                                    FilterChip(
-                                        selected = sb.breakOutingFareYuan == bf,
-                                        onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingFareYuan = bf)) } },
-                                        label = { Text("均${bf}元", fontSize = 11.sp) }
-                                    )
+                                FilterChip(
+                                    selected = sb.preset == "K12",
+                                    onClick = {
+                                        viewModel.updateProfile {
+                                            it.copy(studentBreaks = it.studentBreaks.copy(preset = "K12", winterEnabled = true, winterStart = "2027-01-23", winterEnd = "2027-02-21", summerEnabled = true, summerStart = "2027-07-01", summerEnd = "2027-08-31"))
+                                        }
+                                    },
+                                    label = { Text("中小学预设", fontSize = 12.sp) }
+                                )
+                                FilterChip(
+                                    selected = sb.preset == "COLLEGE",
+                                    onClick = {
+                                        viewModel.updateProfile {
+                                            it.copy(studentBreaks = it.studentBreaks.copy(preset = "COLLEGE", winterEnabled = true, winterStart = "2027-01-16", winterEnd = "2027-02-28", summerEnabled = true, summerStart = "2027-07-06", summerEnd = "2027-09-05"))
+                                        }
+                                    },
+                                    label = { Text("高校师生预设", fontSize = 12.sp) }
+                                )
+                            }
+                            Text("寒假：${if (sb.winterEnabled) "${sb.winterStart} ~ ${sb.winterEnd}" else "未启用"}  |  暑假：${if (sb.summerEnabled) "${sb.summerStart} ~ ${sb.summerEnd}" else "未启用"}", fontSize = 11.sp, color = Color(0xFF475569))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("寒暑假外出游玩坐地铁", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                Switch(
+                                    checked = sb.breakOutingEnabled,
+                                    onCheckedChange = { v -> viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingEnabled = v)) } }
+                                )
+                            }
+                            if (sb.breakOutingEnabled) {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(1, 2, 3).forEach { pw ->
+                                        FilterChip(
+                                            selected = sb.breakOutingPerWeek == pw,
+                                            onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingPerWeek = pw)) } },
+                                            label = { Text("每周${pw}次往返", fontSize = 11.sp) }
+                                        )
+                                    }
+                                    listOf(4, 5, 6, 7).forEach { bf ->
+                                        FilterChip(
+                                            selected = sb.breakOutingFareYuan == bf,
+                                            onClick = { viewModel.updateProfile { it.copy(studentBreaks = it.studentBreaks.copy(breakOutingFareYuan = bf)) } },
+                                            label = { Text("均${bf}元", fontSize = 11.sp) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    Text("三、购票与乘车渠道偏好", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("购票与乘车渠道偏好", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     PassChannel.entries.forEach { ch ->
                         Row(
                             modifier = Modifier
@@ -425,40 +450,6 @@ fun CalculatorScreen(
                                 Text(ch.label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
                                 Text(ch.switchTip, fontSize = 11.sp, color = Color(0xFF64748B))
                             }
-                        }
-                    }
-
-                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
-                    Text("四、公交联乘与乘车券机会成本（第一性原理精算）", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("计次票不享受公交换乘立减1元。若您早晚需坐公交接驳地铁，务必勾选以防误判倒亏：", fontSize = 11.sp, color = Color(0xFF64748B))
-                    BusTransferMode.entries.forEach { bm ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { viewModel.updateProfile { it.copy(busTransferMode = bm) } }
-                                .padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            RadioButton(
-                                selected = profile.busTransferMode == bm,
-                                onClick = { viewModel.updateProfile { it.copy(busTransferMode = bm) } }
-                            )
-                            Column {
-                                Text(bm.title, fontWeight = FontWeight.Medium, fontSize = 13.sp)
-                                Text(bm.desc, fontSize = 11.sp, color = Color(0xFF64748B))
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(4.dp))
-                    Text("普通码单趟乘车券均减（云闪付/银行立减券）：", fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0.0 to "无券", 0.5 to "-0.5元", 1.0 to "-1元", 1.5 to "-1.5元", 2.0 to "-2元").forEach { (v, lb) ->
-                            FilterChip(
-                                selected = profile.qrPromoDiscountYuan == v,
-                                onClick = { viewModel.updateProfile { it.copy(qrPromoDiscountYuan = v) } },
-                                label = { Text(lb) }
-                            )
                         }
                     }
                 }
