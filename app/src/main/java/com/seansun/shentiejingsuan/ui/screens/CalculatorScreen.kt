@@ -1,6 +1,7 @@
 package com.seansun.shentiejingsuan.ui.screens
 
 import com.seansun.shentiejingsuan.core.CustomScheduleSubMode
+import com.seansun.shentiejingsuan.core.UserRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,26 +139,69 @@ fun CalculatorScreen(
             }
         }
 
-        // 2. 上下班主通勤选站与精准票价微调
+        // 1. 身份选择：上班族 / 学生 / 老师
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("一、你的身份", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        UserRole.entries.forEach { role ->
+                            FilterChip(
+                                selected = profile.userRole == role,
+                                onClick = {
+                                    viewModel.updateProfile { p ->
+                                        when (role) {
+                                            UserRole.COMMUTER -> p.copy(
+                                                userRole = role,
+                                                studentBreaks = p.studentBreaks.copy(enabled = false)
+                                            )
+                                            UserRole.STUDENT -> p.copy(
+                                                userRole = role,
+                                                studentBreaks = p.studentBreaks.copy(enabled = true)
+                                            )
+                                            UserRole.TEACHER -> p.copy(
+                                                userRole = role,
+                                                studentBreaks = p.studentBreaks.copy(
+                                                    enabled = true, preset = "COLLEGE",
+                                                    winterStart = "2027-01-16", winterEnd = "2027-02-28",
+                                                    summerStart = "2027-07-06", summerEnd = "2027-09-05"
+                                                )
+                                            )
+                                        }
+                                    }
+                                },
+                                label = { Text(role.title, fontSize = 13.sp) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 上班/上学路线选站与精准票价微调
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color.White),
                 elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("一、日常通勤路线（1~18号线选站）", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("二、${profile.userRole.actionLabel}路线（1~18号线选站）", fontWeight = FontWeight.Bold, fontSize = 16.sp)
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         StationSelectButton(
-                            label = "居住站",
-                            station = profile.homeStation,
+                            label = "家（起点）",
+                            station = profile.homeStation.ifBlank { "点击选站" },
                             modifier = Modifier.weight(1f),
                             onClick = { pickingTarget = StationPickTarget.HOME }
                         )
                         Text("⇄", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                         StationSelectButton(
-                            label = "办公站",
-                            station = profile.workStation,
+                            label = "${profile.userRole.destLabel}（终点）",
+                            station = profile.workStation.ifBlank { "点击选站" },
                             modifier = Modifier.weight(1f),
                             onClick = { pickingTarget = StationPickTarget.WORK }
                         )

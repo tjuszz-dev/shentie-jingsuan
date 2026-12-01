@@ -1,8 +1,8 @@
 <view class="container">
-  <!-- 顶部结果看板 -->
+  <!-- 顶部实时精算结论 -->
   <view class="card {{!result.ready ? 'hero-empty' : (result.recommendPass ? 'hero-blue' : 'hero-green')}}">
     <block wx:if="{{result.ready}}">
-      <view style="font-size: 22rpx; opacity: 0.82;">{{result.workdayCount}}个通勤日 · 共{{result.totalTrips}}趟</view>
+      <view style="font-size: 22rpx; opacity: 0.82;">{{result.workdayCount}}个{{actionLabel}}日 · 共{{result.totalTrips}}趟</view>
       <view style="font-size: 38rpx; font-weight: 800; margin: 8rpx 0;">{{result.headline}}</view>
       <view style="font-size: 24rpx; opacity: 0.9;">{{result.subAdvice}}</view>
       <view class="metrics-box">
@@ -25,37 +25,60 @@
       </view>
     </block>
     <block wx:else>
-      <view style="font-size: 34rpx; font-weight: 800;">请选择通勤起终点或票价</view>
-      <view style="font-size: 24rpx; opacity: 0.85; margin-top: 8rpx;">自动对比 35/45/60/90 次票与满 90 九折</view>
+      <view style="font-size: 32rpx; font-weight: 800;">选身份与站点，立算最优次票方案</view>
+      <view style="font-size: 23rpx; opacity: 0.85; margin-top: 6rpx;">对比 35/45/60/90 次票与满 90 九折</view>
     </block>
   </view>
 
-  <!-- 1. 路线与票价 -->
+  <!-- 第 1 步：选择身份 -->
   <view class="card">
-    <view class="section-title">通勤路线</view>
+    <view class="section-title">1. 你的身份</view>
+    <view class="role-bar">
+      <view wx:for="{{roles}}" wx:key="id" class="role-pill {{(profile.userRole || 'COMMUTER') === item.id ? 'role-pill-on' : ''}}" data-role="{{item.id}}" bindtap="onPickRole">{{item.title}}</view>
+    </view>
+  </view>
+
+  <!-- 第 2 步：路线与日常交通方式 -->
+  <view class="card">
+    <view class="section-title">2. {{actionLabel}}路线与交通方式</view>
     <view class="station-row">
       <picker mode="multiSelector" range="{{homePickerRange}}" value="{{homePickerVal}}" bindcolumnchange="onHomeColChange" bindchange="onHomePicked" class="station-box">
-        <view class="sub-text">起点</view>
+        <view class="sub-text">家（起点）</view>
         <view class="st-name {{!profile.homeStation ? 'st-placeholder' : ''}}">{{profile.homeStation || '点击选站'}}</view>
       </picker>
       <view class="swap-arrow" bindtap="swapStations">⇄</view>
       <picker mode="multiSelector" range="{{workPickerRange}}" value="{{workPickerVal}}" bindcolumnchange="onWorkColChange" bindchange="onWorkPicked" class="station-box">
-        <view class="sub-text">终点</view>
+        <view class="sub-text">{{destLabel}}（终点）</view>
         <view class="st-name {{!profile.workStation ? 'st-placeholder' : ''}}">{{profile.workStation || '点击选站'}}</view>
       </picker>
     </view>
-    <view wx:if="{{profile.routeHint}}" class="sub-text" style="margin-top: 12rpx;">{{profile.routeHint}}</view>
-    <view class="field-lbl" style="margin-top: 16rpx;">单程票价（可直接点选）</view>
+    <view wx:if="{{profile.routeHint}}" class="sub-text" style="margin-top: 10rpx;">{{profile.routeHint}}</view>
+
+    <view class="field-lbl" style="margin-top: 14rpx;">单程票价</view>
     <view class="chip-wrap">
       <view wx:for="{{fareOptions}}" wx:key="*this" class="chip {{profile.fareCommute === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onPickCommuteFare">{{item}}元</view>
     </view>
+
+    <view class="divider"></view>
+    <view class="inline-opt">
+      <text class="field-lbl">日常接驳公交</text>
+      <view class="chip-wrap" style="margin-top:0;">
+        <view wx:for="{{busOptions}}" wx:key="v" class="chip {{(profile.busLegs || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickBus">{{item.t}}</view>
+      </view>
+    </view>
+    <view class="inline-opt" style="margin-top: 12rpx;">
+      <text class="field-lbl">乘车立减券</text>
+      <view class="chip-wrap" style="margin-top:0;">
+        <view wx:for="{{promoOptions}}" wx:key="v" class="chip {{(profile.qrPromo || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickPromo">{{item.t}}</view>
+      </view>
+    </view>
   </view>
 
-  <!-- 2. 自定义作息与优惠 -->
+  <!-- 第 3 步：通勤时间频率 -->
   <view class="card">
-    <view class="section-title">作息与优惠</view>
+    <view class="section-title">3. {{actionLabel}}时间频率</view>
     <view class="chip-wrap" style="margin-top: 0;">
-      <view wx:for="{{scheduleModes}}" wx:key="id" class="chip {{profile.workScheduleMode === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onSelectMode">{{item.title}}</view>
+      <view wx:for="{{scheduleModes}}" wx:key="title" class="chip {{profile.workScheduleMode === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onSelectMode">{{item.title}}</view>
     </view>
 
     <view wx:if="{{profile.workScheduleMode === 'ALTERNATING_WEEKS'}}" class="custom-box">
@@ -81,7 +104,7 @@
     <view wx:if="{{profile.workScheduleMode === 'CUSTOM'}}" class="custom-box">
       <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
         <view class="chip {{(profile.customSubMode || 'WEEKDAYS') === 'WEEKDAYS' ? 'chip-active' : ''}}" data-sub="WEEKDAYS" bindtap="onPickCustomSub">按星期多选</view>
-        <view class="chip {{profile.customSubMode === 'SHIFT' ? 'chip-active' : ''}}" data-sub="SHIFT" bindtap="onPickCustomSub">轮班(做N休M)</view>
+        <view wx:if="{{(profile.userRole || 'COMMUTER') === 'COMMUTER'}}" class="chip {{profile.customSubMode === 'SHIFT' ? 'chip-active' : ''}}" data-sub="SHIFT" bindtap="onPickCustomSub">轮班(做N休M)</view>
       </view>
 
       <block wx:if="{{(profile.customSubMode || 'WEEKDAYS') === 'WEEKDAYS'}}">
@@ -133,80 +156,69 @@
       </view>
     </view>
 
-    <view class="divider"></view>
-    <view class="row-between">
-      <text class="field-lbl">寒暑假免通勤（学生 / 教师）</text>
-      <switch checked="{{profile.studentBreaks.enabled}}" color="#1D4ED8" bindchange="onToggleBreaks" style="transform:scale(0.8);" />
-    </view>
-    <view wx:if="{{profile.studentBreaks.enabled}}" class="custom-box">
-      <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
-        <view wx:for="{{breakPresets}}" wx:key="id" class="chip {{profile.studentBreaks.preset === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onPickBreakPreset">{{item.title}}预设</view>
-      </view>
-      <view class="break-row">
-        <view class="row-between" style="min-width:136rpx;">
-          <text style="font-size:24rpx;font-weight:600;">寒假</text>
-          <switch checked="{{profile.studentBreaks.winterEnabled}}" color="#1D4ED8" bindchange="onToggleWinter" style="transform:scale(0.72);" />
-        </view>
-        <view wx:if="{{profile.studentBreaks.winterEnabled}}" class="break-dates">
-          <picker mode="date" value="{{profile.studentBreaks.winterStart}}" bindchange="onWinterStart"><view class="date-chip">{{profile.studentBreaks.winterStart}}</view></picker>
-          <text class="sub-text">~</text>
-          <picker mode="date" value="{{profile.studentBreaks.winterEnd}}" bindchange="onWinterEnd"><view class="date-chip">{{profile.studentBreaks.winterEnd}}</view></picker>
-        </view>
-      </view>
-      <view class="break-row" style="margin-top:10rpx;">
-        <view class="row-between" style="min-width:136rpx;">
-          <text style="font-size:24rpx;font-weight:600;">暑假</text>
-          <switch checked="{{profile.studentBreaks.summerEnabled}}" color="#1D4ED8" bindchange="onToggleSummer" style="transform:scale(0.72);" />
-        </view>
-        <view wx:if="{{profile.studentBreaks.summerEnabled}}" class="break-dates">
-          <picker mode="date" value="{{profile.studentBreaks.summerStart}}" bindchange="onSummerStart"><view class="date-chip">{{profile.studentBreaks.summerStart}}</view></picker>
-          <text class="sub-text">~</text>
-          <picker mode="date" value="{{profile.studentBreaks.summerEnd}}" bindchange="onSummerEnd"><view class="date-chip">{{profile.studentBreaks.summerEnd}}</view></picker>
-        </view>
-      </view>
-      <view class="divider" style="margin:12rpx 0;"></view>
+    <!-- 学生/老师专属寒暑假 -->
+    <view wx:if="{{(profile.userRole || 'COMMUTER') !== 'COMMUTER'}}">
+      <view class="divider"></view>
       <view class="row-between">
-        <text style="font-size:24rpx;font-weight:600;">寒暑假外出游玩坐地铁</text>
-        <switch checked="{{profile.studentBreaks.breakOutingEnabled}}" color="#1D4ED8" bindchange="onToggleBreakOuting" style="transform:scale(0.76);" />
+        <text class="field-lbl">寒暑假免{{actionLabel}}</text>
+        <switch checked="{{profile.studentBreaks.enabled}}" color="#1D4ED8" bindchange="onToggleBreaks" style="transform:scale(0.8);" />
       </view>
-      <view wx:if="{{profile.studentBreaks.breakOutingEnabled}}" style="margin-top:10rpx;">
-        <view class="chip-wrap" style="margin-top:0;margin-bottom:8rpx;">
-          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 1 ? 'chip-active' : ''}}" data-v="1" bindtap="onPickBreakOutingPerWk">每周1次往返</view>
-          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 2 ? 'chip-active' : ''}}" data-v="2" bindtap="onPickBreakOutingPerWk">每周2次往返</view>
-          <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 3 ? 'chip-active' : ''}}" data-v="3" bindtap="onPickBreakOutingPerWk">每周3次往返</view>
+      <view wx:if="{{profile.studentBreaks.enabled}}" class="custom-box">
+        <view class="chip-wrap" style="margin-top:0;margin-bottom:12rpx;">
+          <view wx:for="{{breakPresets}}" wx:key="id" class="chip {{profile.studentBreaks.preset === item.id ? 'chip-active' : ''}}" data-id="{{item.id}}" bindtap="onPickBreakPreset">{{item.title}}预设</view>
         </view>
-        <view class="chip-wrap" style="margin-top:0;">
-          <view wx:for="{{shortFares}}" wx:key="*this" class="chip {{(profile.studentBreaks.breakOutingFare || 5) === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onPickBreakOutingFare">均{{item}}元</view>
+        <view class="break-row">
+          <view class="row-between" style="min-width:136rpx;">
+            <text style="font-size:24rpx;font-weight:600;">寒假</text>
+            <switch checked="{{profile.studentBreaks.winterEnabled}}" color="#1D4ED8" bindchange="onToggleWinter" style="transform:scale(0.72);" />
+          </view>
+          <view wx:if="{{profile.studentBreaks.winterEnabled}}" class="break-dates">
+            <picker mode="date" value="{{profile.studentBreaks.winterStart}}" bindchange="onWinterStart"><view class="date-chip">{{profile.studentBreaks.winterStart}}</view></picker>
+            <text class="sub-text">~</text>
+            <picker mode="date" value="{{profile.studentBreaks.winterEnd}}" bindchange="onWinterEnd"><view class="date-chip">{{profile.studentBreaks.winterEnd}}</view></picker>
+          </view>
         </view>
-      </view>
-    </view>
-
-    <view class="divider"></view>
-    <view class="inline-opt">
-      <text class="field-lbl">公交换乘</text>
-      <view class="chip-wrap" style="margin-top:0;">
-        <view wx:for="{{busOptions}}" wx:key="v" class="chip {{(profile.busLegs || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickBus">{{item.t}}</view>
-      </view>
-    </view>
-    <view class="inline-opt" style="margin-top: 14rpx;">
-      <text class="field-lbl">乘车立减</text>
-      <view class="chip-wrap" style="margin-top:0;">
-        <view wx:for="{{promoOptions}}" wx:key="v" class="chip {{(profile.qrPromo || 0) === item.v ? 'chip-active' : ''}}" data-v="{{item.v}}" bindtap="onPickPromo">{{item.t}}</view>
+        <view class="break-row" style="margin-top:10rpx;">
+          <view class="row-between" style="min-width:136rpx;">
+            <text style="font-size:24rpx;font-weight:600;">暑假</text>
+            <switch checked="{{profile.studentBreaks.summerEnabled}}" color="#1D4ED8" bindchange="onToggleSummer" style="transform:scale(0.72);" />
+          </view>
+          <view wx:if="{{profile.studentBreaks.summerEnabled}}" class="break-dates">
+            <picker mode="date" value="{{profile.studentBreaks.summerStart}}" bindchange="onSummerStart"><view class="date-chip">{{profile.studentBreaks.summerStart}}</view></picker>
+            <text class="sub-text">~</text>
+            <picker mode="date" value="{{profile.studentBreaks.summerEnd}}" bindchange="onSummerEnd"><view class="date-chip">{{profile.studentBreaks.summerEnd}}</view></picker>
+          </view>
+        </view>
+        <view class="divider" style="margin:12rpx 0;"></view>
+        <view class="row-between">
+          <text style="font-size:24rpx;font-weight:600;">寒暑假外出游玩坐地铁</text>
+          <switch checked="{{profile.studentBreaks.breakOutingEnabled}}" color="#1D4ED8" bindchange="onToggleBreakOuting" style="transform:scale(0.76);" />
+        </view>
+        <view wx:if="{{profile.studentBreaks.breakOutingEnabled}}" style="margin-top:10rpx;">
+          <view class="chip-wrap" style="margin-top:0;margin-bottom:8rpx;">
+            <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 1 ? 'chip-active' : ''}}" data-v="1" bindtap="onPickBreakOutingPerWk">每周1次往返</view>
+            <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 2 ? 'chip-active' : ''}}" data-v="2" bindtap="onPickBreakOutingPerWk">每周2次往返</view>
+            <view class="chip {{(profile.studentBreaks.breakOutingPerWeek || 2) === 3 ? 'chip-active' : ''}}" data-v="3" bindtap="onPickBreakOutingPerWk">每周3次往返</view>
+          </view>
+          <view class="chip-wrap" style="margin-top:0;">
+            <view wx:for="{{shortFares}}" wx:key="*this" class="chip {{(profile.studentBreaks.breakOutingFare || 5) === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onPickBreakOutingFare">均{{item}}元</view>
+          </view>
+        </view>
       </view>
     </view>
   </view>
 
-  <!-- 3. 附加行程（默认收起，无任何预设） -->
+  <!-- 第 4 步：其他日常活动（回家半路买东西 / 周末出去玩） -->
   <view class="card">
     <view class="row-between">
-      <view style="font-size: 29rpx; font-weight: 700;">附加行程（中途出站 / 休息日往返）</view>
+      <view style="font-size: 29rpx; font-weight: 700;">4. 其他活动（半路买东西 / 周末出去玩）</view>
       <switch checked="{{profile.sideTrip.enabled}}" color="#1D4ED8" bindchange="onToggleSide" style="transform:scale(0.85);" />
     </view>
 
     <block wx:if="{{profile.sideTrip.enabled}}">
       <view class="divider"></view>
       <view class="row-between">
-        <text style="font-weight: 600;">下班中途出站</text>
+        <text style="font-weight: 600;">回家半路下车买东西 / 办事</text>
         <switch checked="{{profile.sideTrip.workdayStopEnabled}}" color="#1D4ED8" bindchange="onToggleWorkStop" style="transform:scale(0.8);" />
       </view>
       <view wx:if="{{profile.sideTrip.workdayStopEnabled}}" style="margin-top: 12rpx;">
@@ -223,7 +235,7 @@
         <view class="chip-wrap" style="margin-bottom: 10rpx;">
           <view wx:for="{{fareOptions}}" wx:key="*this" class="chip {{profile.sideTrip.fareStopToHome === item ? 'chip-active' : ''}}" data-fare="{{item}}" bindtap="onStopFare2">{{item}}元</view>
         </view>
-        <view class="sub-text">出站星期</view>
+        <view class="sub-text">每周哪几天</view>
         <view class="chip-wrap">
           <view wx:for="{{stopDayItems}}" wx:key="v" class="chip {{item.active ? 'chip-active' : ''}}" data-wd="{{item.v}}" bindtap="onToggleFixedWd">{{item.t}}</view>
         </view>
@@ -231,13 +243,13 @@
 
       <view class="divider"></view>
       <view class="row-between">
-        <text style="font-weight: 600;">休息日固定往返</text>
+        <text style="font-weight: 600;">周末 / 休息日出去玩往返</text>
         <switch checked="{{profile.sideTrip.weekendTripEnabled}}" color="#1D4ED8" bindchange="onToggleWkTrip" style="transform:scale(0.8);" />
       </view>
       <view wx:if="{{profile.sideTrip.weekendTripEnabled}}" style="margin-top: 12rpx;">
         <picker mode="multiSelector" range="{{wkPickerRange}}" value="{{wkPickerVal}}" bindcolumnchange="onWkColChange" bindchange="onWkPicked" class="station-box" style="margin-bottom: 12rpx;">
           <view class="st-name {{!profile.sideTrip.weekendDestName ? 'st-placeholder' : ''}}">
-            {{profile.sideTrip.weekendDestName ? (profile.sideTrip.weekendDestName + '（单程' + profile.sideTrip.fareHomeToWeekendDest + '元）') : '点击选择目的站'}}
+            {{profile.sideTrip.weekendDestName ? (profile.sideTrip.weekendDestName + '（单程' + profile.sideTrip.fareHomeToWeekendDest + '元）') : '点击选择常去站'}}
           </view>
         </picker>
         <view class="sub-text">单程票价</view>
@@ -257,7 +269,7 @@
     </block>
   </view>
 
-  <!-- 4. App 自动同步增强版推荐卡片 -->
+  <!-- App 自动同步增强版推荐卡片 -->
   <view class="card app-promo" bindtap="onGetApp">
     <view class="row-between">
       <view style="font-size: 28rpx; font-weight: 800; color: #1E3A8A;">📱 推荐下载 App 自动同步版</view>

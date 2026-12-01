@@ -100,7 +100,15 @@ data class SideTripConfig(
 )
 
 @Serializable
+enum class UserRole(val title: String, val destLabel: String, val actionLabel: String) {
+    COMMUTER("💼 上班族", "公司", "上班"),
+    STUDENT("🎓 学生", "学校", "上学"),
+    TEACHER("👩‍🏫 老师", "学校", "到校")
+}
+
+@Serializable
 data class CommuteProfile(
+    val userRole: UserRole = UserRole.COMMUTER,
     val homeStation: String = "",
     val workStation: String = "",
     val routeHint: String = "点击上方选择常坐起终点地铁站",

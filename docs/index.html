@@ -121,6 +121,7 @@
     }
 
     const DEFAULT_PROFILE = {
+      userRole: 'COMMUTER',
       homeStation: '', workStation: '',
       routeHint: '',
       fareCommute: 0, workScheduleMode: 'LEGAL_WITH_MAKEUP',
@@ -238,15 +239,24 @@
           </div>
 
           <div class="card">
-            <div class="title">一、日常通勤站点（上海1~18号线）</div>
+            <div class="title">1. 你的身份</div>
+            <div class="chips">
+              ${[['COMMUTER','💼 上班族'],['STUDENT','🎓 学生'],['TEACHER','👩‍🏫 老师']].map(([id, lb]) =>
+                `<span class="chip ${(profile.userRole||'COMMUTER')===id?'active':''}" onclick="profile.userRole='${id}';profile.studentBreaks=profile.studentBreaks||JSON.parse(JSON.stringify(DEFAULT_PROFILE.studentBreaks));profile.studentBreaks.enabled=('${id}'!=='COMMUTER');saveAll()">${lb}</span>`
+              ).join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="title">2. ${(profile.userRole||'COMMUTER')==='COMMUTER'?'上班':((profile.userRole)==='STUDENT'?'上学':'到校')}路线与票价（1~18号线）</div>
             <div class="row-between" style="margin-bottom:10px;">
               <div style="flex:1;">
-                <div class="sub" style="margin-bottom:4px;">居住站</div>
+                <div class="sub" style="margin-bottom:4px;">家（起点）</div>
                 <select style="width:100%;" onchange="onPickHome(this.value)">${allStationOptions(profile.homeStation)}</select>
               </div>
               <div style="font-size:20px;color:#007AFF;padding-top:16px;cursor:pointer;" onclick="onSwap()">⇄</div>
               <div style="flex:1;">
-                <div class="sub" style="margin-bottom:4px;">办公站</div>
+                <div class="sub" style="margin-bottom:4px;">${(profile.userRole||'COMMUTER')==='COMMUTER'?'公司':'学校'}（终点）</div>
                 <select style="width:100%;" onchange="onPickWork(this.value)">${allStationOptions(profile.workStation)}</select>
               </div>
             </div>

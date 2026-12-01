@@ -5,16 +5,28 @@ const lineNames = METRO_LINES.map(l => l.name);
 
 Page({
   data: {
+    roles: [
+      { id: 'COMMUTER', title: '💼 上班族' },
+      { id: 'STUDENT', title: '🎓 学生' },
+      { id: 'TEACHER', title: '👩‍🏫 老师' }
+    ],
     fareOptions: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     shortFares: [3, 4, 5, 6, 7, 8],
-    scheduleModes: [
-      { id: 'LEGAL_WITH_MAKEUP', title: '双休+调休' },
-      { id: 'LEGAL_NO_MAKEUP', title: '双休免补班' },
-      { id: 'ALTERNATING_WEEKS', title: '大小周' },
-      { id: 'SINGLE_SUNDAY_OFF', title: '单休' },
-      { id: 'WEEKLY_ONCE', title: '每周往返1次' },
-      { id: 'CUSTOM', title: '自定义/轮班' }
+    allScheduleModes: [
+      { id: 'LEGAL_WITH_MAKEUP', title: '双休+调休', roles: ['COMMUTER', 'TEACHER'] },
+      { id: 'LEGAL_WITH_MAKEUP', title: '每日走读', roles: ['STUDENT'] },
+      { id: 'LEGAL_NO_MAKEUP', title: '双休免补班', roles: ['COMMUTER'] },
+      { id: 'ALTERNATING_WEEKS', title: '大小周', roles: ['COMMUTER'] },
+      { id: 'SINGLE_SUNDAY_OFF', title: '单休', roles: ['COMMUTER'] },
+      { id: 'WEEKLY_ONCE', title: '住校每周往返1次', roles: ['STUDENT'] },
+      { id: 'WEEKLY_ONCE', title: '每周往返1次', roles: ['TEACHER'] },
+      { id: 'CUSTOM', title: '自定义/轮班', roles: ['COMMUTER'] },
+      { id: 'CUSTOM', title: '自定义上学日', roles: ['STUDENT'] },
+      { id: 'CUSTOM', title: '按课表自定义', roles: ['TEACHER'] }
     ],
+    scheduleModes: [],
+    destLabel: '公司',
+    actionLabel: '上班',
     shiftPresets: [
       { w: 1, r: 1, t: '做1休1' },
       { w: 2, r: 2, t: '做2休2' },
@@ -81,7 +93,38 @@ Page({
       { v: 7, t: '周日', active: ww.includes(7) }
     ];
 
-    this.setData({ profile, result, customDayItems, stopDayItems, wkDayItems });
+    const role = profile.userRole || 'COMMUTER';
+    const scheduleModes = this.data.allScheduleModes.filter(m => m.roles.includes(role));
+    const destLabel = role === 'COMMUTER' ? '公司' : '学校';
+    const actionLabel = role === 'COMMUTER' ? '上班' : (role === 'STUDENT' ? '上学' : '到校');
+
+    this.setData({ profile, result, customDayItems, stopDayItems, wkDayItems, scheduleModes, destLabel, actionLabel });
+  },
+
+  onPickRole(e) {
+    const role = e.currentTarget.dataset.role;
+    this.updateAndSave(p => {
+      p.userRole = role;
+      if (role === 'COMMUTER') {
+        p.studentBreaks.enabled = false;
+        if (p.workScheduleMode === 'WEEKLY_ONCE') p.workScheduleMode = 'LEGAL_WITH_MAKEUP';
+      } else if (role === 'STUDENT') {
+        p.studentBreaks.enabled = true;
+        if (p.workScheduleMode === 'LEGAL_NO_MAKEUP' || p.workScheduleMode === 'ALTERNATING_WEEKS' || p.workScheduleMode === 'SINGLE_SUNDAY_OFF') {
+          p.workScheduleMode = 'LEGAL_WITH_MAKEUP';
+        }
+      } else if (role === 'TEACHER') {
+        p.studentBreaks.enabled = true;
+        p.studentBreaks.preset = 'COLLEGE';
+        p.studentBreaks.winterStart = '2027-01-16';
+        p.studentBreaks.winterEnd = '2027-02-28';
+        p.studentBreaks.summerStart = '2027-07-06';
+        p.studentBreaks.summerEnd = '2027-09-05';
+        if (p.workScheduleMode === 'LEGAL_NO_MAKEUP' || p.workScheduleMode === 'ALTERNATING_WEEKS' || p.workScheduleMode === 'SINGLE_SUNDAY_OFF') {
+          p.workScheduleMode = 'LEGAL_WITH_MAKEUP';
+        }
+      }
+    });
   },
 
   updateAndSave(mutator) {

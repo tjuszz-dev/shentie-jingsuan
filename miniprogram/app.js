@@ -2,6 +2,7 @@ const APP_DOWNLOAD_URL = 'https://github.com/tjuszz-dev/shentie-jingsuan/release
 
 function createDefaultProfile() {
   return {
+    userRole: 'COMMUTER', // COMMUTER(上班族) | STUDENT(学生) | TEACHER(老师)
     homeStation: '',
     workStation: '',
     routeHint: '',
