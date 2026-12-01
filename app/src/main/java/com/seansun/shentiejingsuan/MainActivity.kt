@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
 import com.seansun.shentiejingsuan.ui.AppViewModel
 import com.seansun.shentiejingsuan.ui.screens.AboutComplianceScreen
 import com.seansun.shentiejingsuan.ui.screens.CalculatorScreen
@@ -81,6 +82,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MetroQuickLauncher.ensureNotificationListenerRebound(applicationContext)
         enableEdgeToEdge()
         setContent {
             MaterialTheme(colorScheme = ShenTieColors) {

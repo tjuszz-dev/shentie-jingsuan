@@ -1,245 +1,300 @@
 package com.seansun.shentiejingsuan.widget
 
+import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProvider
+import android.content.ComponentName
 import android.content.Context
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.glance.GlanceId
-import androidx.glance.GlanceModifier
-import androidx.glance.GlanceTheme
-import androidx.glance.action.ActionParameters
-import androidx.glance.action.actionStartActivity
-import androidx.glance.action.clickable
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.GlanceAppWidgetReceiver
-import androidx.glance.appwidget.action.ActionCallback
-import androidx.glance.appwidget.action.actionRunCallback
-import androidx.glance.appwidget.cornerRadius
-import androidx.glance.appwidget.provideContent
-import androidx.glance.appwidget.updateAll
-import androidx.glance.background
-import androidx.glance.layout.Alignment
-import androidx.glance.layout.Column
-import androidx.glance.layout.Row
-import androidx.glance.layout.Spacer
-import androidx.glance.layout.fillMaxSize
-import androidx.glance.layout.fillMaxWidth
-import androidx.glance.layout.height
-import androidx.glance.layout.padding
-import androidx.glance.layout.width
-import androidx.glance.text.FontWeight
-import androidx.glance.text.Text
-import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.os.Bundle
+import android.widget.RemoteViews
 import com.seansun.shentiejingsuan.MainActivity
+import com.seansun.shentiejingsuan.R
 import com.seansun.shentiejingsuan.core.PayChoice
 import com.seansun.shentiejingsuan.core.UniversalMetroPlanner
 import com.seansun.shentiejingsuan.data.StoreRepository
-import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
+import com.seansun.shentiejingsuan.metro.QuickLaunchActivity
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
-class ShenTieWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ShenTieWidget()
-}
-
-class ShenTieQuickWidgetReceiver : GlanceAppWidgetReceiver() {
-    override val glanceAppWidget: GlanceAppWidget = ShenTieQuickWidget()
-}
+private const val ACTION_WIDGET_DEDUCT_PASS = "com.seansun.shentiejingsuan.WIDGET_DEDUCT_PASS"
 
 object ShenTieWidgetUpdater {
     suspend fun updateAll(context: Context) {
-        runCatching { ShenTieWidget().updateAll(context) }
-        runCatching { ShenTieQuickWidget().updateAll(context) }
-    }
-}
-
-class ShenTieWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = StoreRepository(context.applicationContext)
+        val appCtx = context.applicationContext
+        val repo = StoreRepository(appCtx)
         val (profile, tracker) = repo.snapshot()
         val now = LocalDateTime.now()
         val res = UniversalMetroPlanner.calculate(profile, tracker, LocalDate.now())
-        val nextTrip = res.trips.firstOrNull {
-            !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(20))
-        } ?: res.trips.firstOrNull()
-
-        val passTitle = if (tracker.hasActivePass && tracker.activePass != null) {
-            val p = tracker.activePass
-            "次票剩 ${p.remainingRides}/${p.tierRides} 次 (${p.expiryDate.takeLast(5)}到期)"
-        } else {
-            res.headlineAdvice
-        }
-
-        val routeLine = nextTrip?.let { "${it.time} ${it.fromStation} → ${it.toStation}" } ?: "点击打开申铁精算"
-        val usePass = nextTrip?.payChoice == PayChoice.PASS
-        val badge = nextTrip?.let {
-            if (usePass) profile.passChannel.passBadge else profile.passChannel.qrBadge
-        } ?: "—"
-
-        provideContent {
-            GlanceTheme {
-                WidgetBody(
-                    passTitle = passTitle,
-                    routeLine = routeLine,
-                    badge = badge,
-                    usePass = usePass,
-                    hasActivePass = tracker.hasActivePass
-                )
-            }
-        }
-    }
-
-    @Composable
-    private fun WidgetBody(
-        passTitle: String,
-        routeLine: String,
-        badge: String,
-        usePass: Boolean,
-        hasActivePass: Boolean
-    ) {
-        Column(
-            modifier = GlanceModifier
-                .fillMaxSize()
-                .background(ColorProvider(Color(0xFFF8FAFC)))
-                .cornerRadius(16.dp)
-                .padding(12.dp)
-                .clickable(actionStartActivity<MainActivity>())
-        ) {
-            Row(
-                modifier = GlanceModifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = GlanceModifier.defaultWeight()) {
-                    Text(
-                        text = "申铁精算",
-                        style = TextStyle(color = ColorProvider(Color(0xFF1D4ED8)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Text(
-                        text = passTitle,
-                        style = TextStyle(color = ColorProvider(Color(0xFF0F172A)), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    )
-                }
-                if (hasActivePass) {
-                    Text(
-                        text = "扣1次",
-                        modifier = GlanceModifier
-                            .background(ColorProvider(Color(0xFF334155)))
-                            .cornerRadius(8.dp)
-                            .padding(horizontal = 7.dp, vertical = 4.dp)
-                            .clickable(actionRunCallback<WidgetDeductPassAction>()),
-                        style = TextStyle(color = ColorProvider(Color.White), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                    )
-                    Spacer(GlanceModifier.width(5.dp))
-                }
-                Text(
-                    text = "亮大都会码",
-                    modifier = GlanceModifier
-                        .background(ColorProvider(Color(0xFF1D4ED8)))
-                        .cornerRadius(8.dp)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clickable(actionRunCallback<WidgetLaunchMetroAction>()),
-                    style = TextStyle(color = ColorProvider(Color.White), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                )
-            }
-            Spacer(GlanceModifier.height(8.dp))
-            Column(
-                modifier = GlanceModifier
-                    .fillMaxWidth()
-                    .background(ColorProvider(if (usePass) Color(0xFFDCFCE7) else Color(0xFFDBEAFE)))
-                    .cornerRadius(10.dp)
-                    .padding(8.dp)
-                    .clickable(actionRunCallback<WidgetLaunchMetroAction>())
-            ) {
-                Text(
-                    text = "下一趟：$routeLine",
-                    style = TextStyle(color = ColorProvider(Color(0xFF334155)), fontSize = 12.sp)
-                )
-                Text(
-                    text = "请刷：$badge",
-                    style = TextStyle(
-                        color = ColorProvider(if (usePass) Color(0xFF166534) else Color(0xFF1E40AF)),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                )
-            }
-        }
-    }
-}
-
-class ShenTieQuickWidget : GlanceAppWidget() {
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val repo = StoreRepository(context.applicationContext)
-        val (profile, tracker) = repo.snapshot()
-        val now = LocalDateTime.now()
-        val res = UniversalMetroPlanner.calculate(profile, tracker, LocalDate.now())
-        val nextTrip = res.trips.firstOrNull {
-            !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(20))
-        } ?: res.trips.firstOrNull()
-
-        val usePass = nextTrip?.payChoice == PayChoice.PASS
-        val route = nextTrip?.let { "${it.fromStation}→${it.toStation}" } ?: "上海地铁通勤"
-        val title = if (usePass) "刷：计次票码" else "切：普通单人码"
-        val sub = if (tracker.hasActivePass && tracker.activePass != null) {
-            "剩余 ${tracker.activePass.remainingRides} 次"
-        } else {
-            "单程 ${nextTrip?.fareYuan ?: profile.fareCommute} 元"
-        }
-
-        provideContent {
-            GlanceTheme {
-                Column(
-                    modifier = GlanceModifier
-                        .fillMaxSize()
-                        .background(ColorProvider(if (usePass) Color(0xFF065F46) else Color(0xFF1E3A8A)))
-                        .cornerRadius(18.dp)
-                        .padding(10.dp)
-                        .clickable(actionRunCallback<WidgetLaunchMetroAction>()),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(route, style = TextStyle(color = ColorProvider(Color(0xFFCBD5E1)), fontSize = 11.sp))
-                    Spacer(GlanceModifier.height(4.dp))
-                    Text(title, style = TextStyle(color = ColorProvider(Color.White), fontSize = 16.sp, fontWeight = FontWeight.Bold))
-                    Text(sub, style = TextStyle(color = ColorProvider(Color(0xFFE2E8F0)), fontSize = 11.sp))
-                    Spacer(GlanceModifier.height(8.dp))
-                    Text(
-                        text = "⚡ 点此亮码进站",
-                        modifier = GlanceModifier
-                            .fillMaxWidth()
-                            .background(ColorProvider(Color.White))
-                            .cornerRadius(10.dp)
-                            .padding(vertical = 5.dp, horizontal = 6.dp),
-                        style = TextStyle(color = ColorProvider(Color(0xFF0F172A)), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    )
-                }
-            }
-        }
-    }
-}
-
-class WidgetDeductPassAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val repo = StoreRepository(context.applicationContext)
-        repo.recordExtraPassSwipe("桌面小组件快捷扣次")
-        ShenTieWidgetUpdater.updateAll(context.applicationContext)
-    }
-}
-
-class WidgetLaunchMetroAction : ActionCallback {
-    override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
-        val repo = StoreRepository(context.applicationContext)
-        val (prof, trk) = repo.snapshot()
-        val now = LocalDateTime.now()
-        val res = UniversalMetroPlanner.calculate(prof, trk, LocalDate.now())
         val next = res.trips.firstOrNull {
-            !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(20))
+            !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(25))
         } ?: res.trips.firstOrNull()
-        withContext(Dispatchers.Main) {
-            MetroQuickLauncher.launchMetroWithTip(context.applicationContext, prof, next)
+
+        val activePass = if (tracker.hasActivePass) tracker.activePass else null
+        val passHalf = activePass?.effectiveHalfRides ?: 0
+        val passTier = activePass?.tierRides ?: 45
+        val passDisplay = activePass?.displayRemaining ?: "—"
+        val isPass = next?.payChoice == PayChoice.PASS
+
+        val routeText = next?.let {
+            "${it.date.format(DateTimeFormatter.ofPattern("MM/dd"))} ${it.time}  ${it.fromStation} → ${it.toStation}"
+        } ?: "点击打开申铁精算"
+        val shortRoute = next?.let { "${it.fromStation}→${it.toStation}" } ?: "上海地铁通勤"
+        val modeMain = when {
+            next == null -> "设置通勤路线"
+            isPass -> "计次票码"
+            else -> "普通码 · ¥${next.fareYuan}"
+        }
+
+        val daysLeftPill = activePass?.let { p ->
+            val dLeft = ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(p.expiryDate)).coerceAtLeast(0)
+            if (p.isHalfRideInTransit) "乘车中" else "剩${dLeft}天"
+        } ?: "¥${next?.fareYuan ?: profile.fareCommute}"
+
+        val passPillText = activePass?.let { p ->
+            "余 ${p.displayRemaining}/${p.tierRides} 次"
+        } ?: "未录次票"
+
+        val subPillText = activePass?.let { p ->
+            val expShort = p.expiryDate.takeLast(5)
+            if (p.isHalfRideInTransit) "进站乘车中" else "${expShort}到期"
+        } ?: (if (res.recommendPass) "省¥${"%.0f".format(res.totalSavedYuan)}" else "普通码更省")
+
+        val mgr = AppWidgetManager.getInstance(appCtx)
+
+        val wideIds = mgr.getAppWidgetIds(ComponentName(appCtx, ShenTieWidgetReceiver::class.java))
+        if (wideIds.isNotEmpty()) {
+            val rv = buildWideRemoteViews(
+                context = appCtx,
+                routeText = routeText,
+                modeMain = modeMain,
+                passPill = passPillText,
+                subPill = subPillText,
+                hasPass = activePass != null,
+                isPass = isPass
+            )
+            wideIds.forEach { id -> mgr.updateAppWidget(id, rv) }
+        }
+
+        val smallIds = mgr.getAppWidgetIds(ComponentName(appCtx, ShenTieQuickWidgetReceiver::class.java))
+        if (smallIds.isNotEmpty()) {
+            val ringBmp = renderSquareProgressRing(
+                halfRides = passHalf,
+                tierRides = passTier,
+                centerText = if (activePass != null) passDisplay else "¥${next?.fareYuan ?: profile.fareCommute}",
+                isPass = isPass
+            )
+            val rv = buildSmallRemoteViews(
+                context = appCtx,
+                shortRoute = shortRoute,
+                modeMain = modeMain,
+                statusPill = daysLeftPill,
+                ringBitmap = ringBmp,
+                isPass = isPass
+            )
+            smallIds.forEach { id -> mgr.updateAppWidget(id, rv) }
+        }
+    }
+
+    private fun buildWideRemoteViews(
+        context: Context,
+        routeText: String,
+        modeMain: String,
+        passPill: String,
+        subPill: String,
+        hasPass: Boolean,
+        isPass: Boolean
+    ): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_wide_shentie)
+        rv.setInt(
+            R.id.wide_root,
+            "setBackgroundResource",
+            if (isPass) R.drawable.bg_widget_card_pass else R.drawable.bg_widget_card_qr
+        )
+        rv.setInt(
+            R.id.hotspot_launch_metro,
+            "setBackgroundResource",
+            if (isPass) R.drawable.bg_widget_btn_emerald else R.drawable.bg_widget_btn_blue
+        )
+        rv.setTextViewText(R.id.wide_route_text, routeText)
+        rv.setTextViewText(R.id.wide_mode_text, modeMain)
+        rv.setTextViewText(R.id.wide_pass_pill, passPill)
+        rv.setTextColor(
+            R.id.wide_pass_pill,
+            if (isPass) Color.parseColor("#6EE7B7") else Color.parseColor("#93C5FD")
+        )
+        rv.setTextViewText(R.id.wide_sub_pill, subPill)
+        rv.setTextViewText(R.id.hotspot_deduct_pass, if (hasPass) "扣 1 次" else "录入次票")
+
+        val openAppPi = PendingIntent.getActivity(
+            context,
+            401,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val launchMetroPi = PendingIntent.getActivity(
+            context,
+            402,
+            Intent(context, QuickLaunchActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val deductPi = if (hasPass) {
+            PendingIntent.getBroadcast(
+                context,
+                403,
+                Intent(context, ShenTieWidgetReceiver::class.java).apply { action = ACTION_WIDGET_DEDUCT_PASS },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            openAppPi
+        }
+
+        rv.setOnClickPendingIntent(R.id.hotspot_open_app, openAppPi)
+        rv.setOnClickPendingIntent(R.id.hotspot_launch_metro, launchMetroPi)
+        rv.setOnClickPendingIntent(R.id.hotspot_deduct_pass, deductPi)
+        return rv
+    }
+
+    private fun buildSmallRemoteViews(
+        context: Context,
+        shortRoute: String,
+        modeMain: String,
+        statusPill: String,
+        ringBitmap: Bitmap,
+        isPass: Boolean
+    ): RemoteViews {
+        val rv = RemoteViews(context.packageName, R.layout.widget_small_shentie)
+        rv.setInt(
+            R.id.small_root,
+            "setBackgroundResource",
+            if (isPass) R.drawable.bg_widget_card_pass else R.drawable.bg_widget_card_qr
+        )
+        rv.setImageViewBitmap(R.id.small_ring_img, ringBitmap)
+        rv.setTextViewText(R.id.small_status_pill, statusPill)
+        rv.setTextViewText(R.id.small_route_text, shortRoute)
+        rv.setTextViewText(R.id.small_mode_text, modeMain)
+
+        val openAppPi = PendingIntent.getActivity(
+            context,
+            404,
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val launchMetroPi = PendingIntent.getActivity(
+            context,
+            405,
+            Intent(context, QuickLaunchActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        rv.setOnClickPendingIntent(R.id.small_hotspot_app, openAppPi)
+        rv.setOnClickPendingIntent(R.id.small_hotspot_metro, launchMetroPi)
+        return rv
+    }
+
+    /**
+     * 1:1 等比正圆余次进度环（放在 fitCenter ImageView 中，绝不拉伸变形）
+     */
+    private fun renderSquareProgressRing(
+        halfRides: Int,
+        tierRides: Int,
+        centerText: String,
+        isPass: Boolean
+    ): Bitmap {
+        val s = 160
+        val bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        val rect = RectF(14f, 14f, s - 14f, s - 14f)
+
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = 15f
+        p.strokeCap = Paint.Cap.ROUND
+        p.color = Color.argb(50, 255, 255, 255)
+        c.drawArc(rect, 0f, 360f, false, p)
+
+        p.color = if (isPass) Color.parseColor("#34D399") else Color.parseColor("#60A5FA")
+        val sweep = (halfRides.toFloat() / (tierRides.coerceAtLeast(1) * 2)).coerceIn(0f, 1f) * 360f
+        c.drawArc(rect, -90f, if (halfRides > 0) sweep else 360f, false, p)
+
+        p.style = Paint.Style.FILL
+        p.color = Color.WHITE
+        p.typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        p.textSize = if (centerText.length >= 4) 38f else 50f
+        p.textAlign = Paint.Align.CENTER
+        val fm = p.fontMetrics
+        val cy = s / 2f - (fm.ascent + fm.descent) / 2f
+        c.drawText(centerText, s / 2f, cy, p)
+        return bmp
+    }
+}
+
+class ShenTieWidgetReceiver : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        triggerRefresh(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle?) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        triggerRefresh(context)
+    }
+
+    override fun onReceive(context: Context, intent: Intent) {
+        super.onReceive(context, intent)
+        if (intent.action == ACTION_WIDGET_DEDUCT_PASS) {
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    val repo = StoreRepository(context.applicationContext)
+                    repo.consumeOnePassRide("桌面小组件快捷扣次")
+                    ShenTieWidgetUpdater.updateAll(context.applicationContext)
+                } finally {
+                    pending.finish()
+                }
+            }
+        }
+    }
+
+    private fun triggerRefresh(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ShenTieWidgetUpdater.updateAll(context)
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}
+
+class ShenTieQuickWidgetReceiver : AppWidgetProvider() {
+    override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
+        triggerRefresh(context)
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle?) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        triggerRefresh(context)
+    }
+
+    private fun triggerRefresh(context: Context) {
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                ShenTieWidgetUpdater.updateAll(context)
+            } finally {
+                pending.finish()
+            }
         }
     }
 }

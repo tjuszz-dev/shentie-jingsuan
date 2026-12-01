@@ -34,6 +34,14 @@
             </intent-filter>
         </activity>
 
+        <!-- 桌面小组件一键亮码透明快启页（无闪烁直接提示应刷票种并打开大都会） -->
+        <activity
+            android:name=".metro.QuickLaunchActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- 可选开启：大都会出站通知自动识别扣次服务（默认不启用，需用户在设置页主动开启） -->
         <service
             android:name=".metro.MetroExitNotificationService"

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.seansun.shentiejingsuan.BuildConfig
 import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
+import com.seansun.shentiejingsuan.metro.WidgetPinHelper
 import com.seansun.shentiejingsuan.ui.AppUiState
 import com.seansun.shentiejingsuan.ui.AppViewModel
 
@@ -170,7 +171,7 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Text("自动跟票进阶（可选开启）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(
-                        text = "开启通知读取权限后，当收到 Metro 大都会出站通知时会自动在本地扣减 1 次计次票或同步剩余次数（不联网、不读取其他软件通知）：",
+                        text = "开启通知读取权限后，当收到 Metro 大都会进出站通知时会自动记录进站半程（0.5次）、出站扣次、校准剩余次数或记账普通码（不联网、不读取其他软件通知）：",
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)
                     )
@@ -179,8 +180,34 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         val on = MetroQuickLauncher.isNotifSyncEnabled(context)
-                        Text(if (on) "大都会出站通知自动同步：已开启（点此管理）" else "前往开启「大都会出站通知自动扣次」")
+                        Text(if (on) "大都会通知自动同步：已开启（点此管理）" else "前往开启「大都会通知自动同步」")
                     }
+                    state.tracker.lastMetroSyncSummary?.let { lastSync ->
+                        Text("最近同步状态：$lastSync", fontSize = 11.sp, color = Color(0xFF0F766E))
+                    }
+                    if (state.tracker.capturedMetroNotifications.isNotEmpty()) {
+                        Text("最近捕获的大都会通知（仅本地诊断）：", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF475569))
+                        state.tracker.capturedMetroNotifications.take(3).forEach { log ->
+                            Text("• ${log.time} ${log.impactNote.take(80)}", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("桌面小组件一键添加（零拉伸原生版）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(
+                            onClick = { WidgetPinHelper.requestPinSmallWidget(context) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("添加 2×2 进度环", fontSize = 12.sp) }
+                        FilledTonalButton(
+                            onClick = { WidgetPinHelper.requestPinWideWidget(context) },
+                            modifier = Modifier.weight(1f)
+                        ) { Text("添加 4×2 宽卡片", fontSize = 12.sp) }
+                    }
+                    OutlinedButton(
+                        onClick = { WidgetPinHelper.openXiaomiPermissionEditor(context) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("小米 / 澎湃 OS：前往开启「桌面快捷方式」权限", fontSize = 12.sp) }
                 }
             }
         }

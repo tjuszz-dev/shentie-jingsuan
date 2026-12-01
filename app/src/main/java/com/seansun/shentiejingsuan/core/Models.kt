@@ -140,6 +140,11 @@ enum class DayWorkOverride {
     FORCE_REST
 }
 
+fun formatHalfRides(halfRides: Int): String {
+    val safe = halfRides.coerceAtLeast(0)
+    return if (safe % 2 == 0) "${safe / 2}" else "${safe / 2}.5"
+}
+
 @Serializable
 data class ActivePassRecord(
     val passNumber: Int = 1,
@@ -149,10 +154,33 @@ data class ActivePassRecord(
     val activatedDate: String = "2026-12-01",
     val expiryDate: String = "2026-12-31",
     val remainingRides: Int = 45,
+    val remainingHalfRides: Int = -1,
+    val inTransitNote: String? = null,
     val purchasedDate: String = "2026-12-01"
 ) {
+    val effectiveHalfRides: Int
+        get() = if (remainingHalfRides >= 0) remainingHalfRides else remainingRides * 2
+
+    val wholeRidesForPlanning: Int
+        get() = effectiveHalfRides / 2
+
+    val displayRemaining: String
+        get() = formatHalfRides(effectiveHalfRides)
+
+    val isHalfRideInTransit: Boolean
+        get() = effectiveHalfRides % 2 == 1
+
+    fun withHalfRides(newHalf: Int, transitNote: String? = inTransitNote): ActivePassRecord {
+        val clamped = newHalf.coerceIn(0, tierRides * 2)
+        return copy(
+            remainingHalfRides = clamped,
+            remainingRides = clamped / 2,
+            inTransitNote = if (clamped % 2 == 1) transitNote else null
+        )
+    }
+
     fun isUsableOn(date: LocalDate): Boolean {
-        if (!isActivated || remainingRides <= 0) return false
+        if (!isActivated || effectiveHalfRides <= 0) return false
         return !date.isAfter(LocalDate.parse(expiryDate))
     }
 }
@@ -170,6 +198,8 @@ data class UserTrackerState(
     val activePass: ActivePassRecord? = null,
     val sunkPassCostYuan: Int = 0,
     val sunkNormalCostYuan: Double = 0.0,
+    val lastMetroSyncSummary: String? = null,
+    val capturedMetroNotifications: List<AdjustmentLog> = emptyList(),
     val dayWorkOverrides: Map<String, DayWorkOverride> = emptyMap(),
     val logs: List<AdjustmentLog> = emptyList()
 )

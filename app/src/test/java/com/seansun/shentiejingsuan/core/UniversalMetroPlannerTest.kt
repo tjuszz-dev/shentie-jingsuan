@@ -105,4 +105,21 @@ class UniversalMetroPlannerTest {
         assertTrue("高频外勤每日4趟应推荐计次票", resSales.recommendPass)
         assertEquals("高频外勤应推荐90次票", 90, resSales.recommendedPasses.first().tierRides)
     }
+
+    @Test
+    fun halfRideInTransitFormattingAndTransition_workCleanly() {
+        val fresh = ActivePassRecord(tierRides = 45, remainingRides = 45, remainingHalfRides = 90)
+        assertEquals("45", fresh.displayRemaining)
+        assertFalse(fresh.isHalfRideInTransit)
+
+        val entered = fresh.withHalfRides(fresh.effectiveHalfRides - 1, "进站")
+        assertEquals("44.5", entered.displayRemaining)
+        assertTrue(entered.isHalfRideInTransit)
+        assertEquals(44, entered.wholeRidesForPlanning)
+
+        val exited = entered.withHalfRides(entered.effectiveHalfRides - 1, null)
+        assertEquals("44", exited.displayRemaining)
+        assertFalse(exited.isHalfRideInTransit)
+        assertEquals(44, exited.wholeRidesForPlanning)
+    }
 }

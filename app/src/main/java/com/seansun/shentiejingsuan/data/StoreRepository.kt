@@ -80,10 +80,10 @@ class StoreRepository(private val appContext: Context) {
     suspend fun recordExtraPassSwipe(reason: String = "错刷计次票 / 临时乘车") {
         updateTracker { st ->
             val p = st.activePass ?: return@updateTracker st
-            val nextRem = (p.remainingRides - 1).coerceAtLeast(0)
+            val updated = p.withHalfRides(p.effectiveHalfRides - 2, null)
             st.copy(
-                activePass = p.copy(remainingRides = nextRem),
-                logs = addLog(st.logs, "$reason（余次 -1）", "当前第 ${p.passNumber} 张剩 $nextRem/${p.tierRides} 次，已自动重算后续混刷与续票节点")
+                activePass = updated,
+                logs = addLog(st.logs, "$reason（余次 -1）", "当前第 ${p.passNumber} 张剩 ${updated.displayRemaining}/${p.tierRides} 次，已自动重算后续混刷与续票节点")
             )
         }
     }
@@ -94,7 +94,7 @@ class StoreRepository(private val appContext: Context) {
     suspend fun recordAccidentalNormalSwipe(farePaid: Int) {
         updateTracker { st ->
             val p = st.activePass
-            val remNote = if (p != null) "次票余次保留为 ${p.remainingRides} 次，已自动用于抵扣后续行程" else "已记入普通码支出"
+            val remNote = if (p != null) "次票余次保留为 ${p.displayRemaining} 次，已自动用于抵扣后续行程" else "已记入普通码支出"
             st.copy(
                 sunkNormalCostYuan = st.sunkNormalCostYuan + farePaid,
                 logs = addLog(st.logs, "误刷普通码（支出 ${farePaid} 元）", remNote)
@@ -102,16 +102,51 @@ class StoreRepository(private val appContext: Context) {
         }
     }
 
+    suspend fun recordRealNormalFarePaid(yuan: Double, reason: String) {
+        updateTracker { st ->
+            st.copy(
+                sunkNormalCostYuan = st.sunkNormalCostYuan + yuan,
+                lastMetroSyncSummary = "${stamp()} $reason",
+                logs = addLog(st.logs, reason, "已自动计入普通码月度累计与满90九折")
+            )
+        }
+    }
+
+    suspend fun recordCapturedMetroNotification(rawText: String) {
+        updateTracker { st ->
+            val nextCap = (listOf(AdjustmentLog(stamp(), "捕获通知", rawText)) + st.capturedMetroNotifications).take(12)
+            st.copy(capturedMetroNotifications = nextCap)
+        }
+    }
+
     /**
-     * 正常完成一趟计次票行程扣减
+     * 收到进站通知（无出站字样）：先记为乘车中（扣 0.5 次），等出站通知再扣剩余 0.5 次，绝不提前扣满或重复扣！
+     */
+    suspend fun onGateEntryHalfRide(note: String = "进站乘车中") {
+        updateTracker { st ->
+            val p = st.activePass ?: return@updateTracker st
+            if (p.isHalfRideInTransit) return@updateTracker st
+            val updated = p.withHalfRides(p.effectiveHalfRides - 1, note)
+            st.copy(
+                activePass = updated,
+                lastMetroSyncSummary = "${stamp()} 已识别进站（余 ${updated.displayRemaining} 次 · 乘车中）",
+                logs = addLog(st.logs, "进站半程记录（-0.5次）", "当前乘车中，剩 ${updated.displayRemaining}/${p.tierRides} 次")
+            )
+        }
+    }
+
+    /**
+     * 正常完成一趟计次票行程扣减（若已在乘车中 0.5 次状态，仅补扣剩余 0.5 次；否则直接扣满 1 次）
      */
     suspend fun consumeOnePassRide(routeLabel: String) {
         updateTracker { st ->
             val p = st.activePass ?: return@updateTracker st
-            val nextRem = (p.remainingRides - 1).coerceAtLeast(0)
+            val deltaHalf = if (p.isHalfRideInTransit) 1 else 2
+            val updated = p.withHalfRides(p.effectiveHalfRides - deltaHalf, null)
             st.copy(
-                activePass = p.copy(remainingRides = nextRem),
-                logs = addLog(st.logs, "乘车扣减 1 次（$routeLabel）", "剩余 $nextRem/${p.tierRides} 次")
+                activePass = updated,
+                lastMetroSyncSummary = "${stamp()} $routeLabel（余 ${updated.displayRemaining}/${p.tierRides} 次）",
+                logs = addLog(st.logs, "乘车完结（$routeLabel）", "剩余 ${updated.displayRemaining}/${p.tierRides} 次")
             )
         }
     }
@@ -125,10 +160,12 @@ class StoreRepository(private val appContext: Context) {
         remainingRides: Int,
         activatedDate: LocalDate,
         expiryDate: LocalDate,
-        isActivated: Boolean = true
+        isActivated: Boolean = true,
+        sourceLabel: String = "校准当前计次票状态"
     ) {
         updateTracker { st ->
             val num = st.activePass?.passNumber ?: 1
+            val cleanRem = remainingRides.coerceIn(0, tierRides)
             val rec = ActivePassRecord(
                 passNumber = num,
                 tierRides = tierRides,
@@ -136,13 +173,15 @@ class StoreRepository(private val appContext: Context) {
                 isActivated = isActivated,
                 activatedDate = activatedDate.toString(),
                 expiryDate = expiryDate.toString(),
-                remainingRides = remainingRides.coerceIn(0, tierRides),
+                remainingRides = cleanRem,
+                remainingHalfRides = cleanRem * 2,
                 purchasedDate = activatedDate.toString()
             )
             st.copy(
                 hasActivePass = true,
                 activePass = rec,
-                logs = addLog(st.logs, "校准当前计次票状态", "${tierRides}次票 · 剩 $remainingRides 次 · ${expiryDate} 到期")
+                lastMetroSyncSummary = "${stamp()} $sourceLabel（余 $cleanRem/${tierRides} 次）",
+                logs = addLog(st.logs, sourceLabel, "${tierRides}次票 · 剩 $cleanRem 次 · ${expiryDate} 到期")
             )
         }
     }
@@ -160,6 +199,7 @@ class StoreRepository(private val appContext: Context) {
                 activatedDate = activateDate.toString(),
                 expiryDate = exp.toString(),
                 remainingRides = tierRides,
+                remainingHalfRides = tierRides * 2,
                 purchasedDate = activateDate.toString()
             )
             st.copy(

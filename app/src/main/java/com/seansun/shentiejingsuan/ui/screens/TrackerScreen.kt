@@ -207,10 +207,45 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                         val exp = LocalDate.parse(p.expiryDate)
                         val daysLeft = ChronoUnit.DAYS.between(LocalDate.now(), exp)
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text("${p.remainingRides}", fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
+                            Text(p.displayRemaining, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.primary)
                             Text(" / ${p.tierRides} 次剩余", fontSize = 15.sp, color = Color(0xFF475569), modifier = Modifier.padding(bottom = 5.dp))
+                            if (p.isHalfRideInTransit) {
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .padding(bottom = 5.dp)
+                                        .background(Color(0xFFFEF3C7), RoundedCornerShape(6.dp))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                ) {
+                                    Text("进站乘车中", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF92400E))
+                                }
+                            }
                         }
                         Text("有效期至 ${p.expiryDate}（还剩 $daysLeft 天）", fontSize = 13.sp, color = Color(0xFF334155))
+                        if (!p.isActivated) {
+                            val actDeadline = runCatching { LocalDate.parse(p.purchasedDate).plusDays(7) }.getOrNull()
+                            if (actDeadline != null) {
+                                val actDaysLeft = ChronoUnit.DAYS.between(LocalDate.now(), actDeadline)
+                                if (actDaysLeft in 0..2) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .background(Color(0xFFFEF3C7), RoundedCornerShape(8.dp))
+                                            .padding(8.dp)
+                                    ) {
+                                        Text(
+                                            text = "⚠️ 购后 7 天内未激活将自动退款！请于 $actDeadline 前在大都会手动激活。",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color(0xFF92400E)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        tracker.lastMetroSyncSummary?.let { syncSum ->
+                            Text("最近同步：$syncSum", fontSize = 11.sp, color = Color(0xFF0F766E))
+                        }
 
                         result.activeDiagnostics?.let { diag ->
                             val progressTxt = if (diag.isBreakEvenReached) {
