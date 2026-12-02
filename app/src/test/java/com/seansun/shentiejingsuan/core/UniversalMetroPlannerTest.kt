@@ -1,7 +1,9 @@
 package com.seansun.shentiejingsuan.core
 
+import com.seansun.shentiejingsuan.metro.MetroNotificationParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -145,5 +147,31 @@ class UniversalMetroPlannerTest {
         val resMorning = UniversalMetroPlanner.calculate(profile, UserTrackerState(), nowMorning)
         assertEquals(LocalDate.of(2026, 12, 2), resMorning.trips.first().date)
         assertEquals(18, resMorning.trips.first().time.hour)
+    }
+
+    @Test
+    fun metroNotificationParser_distinguishesPassExitFromSingleTicketAndPromoBanner() {
+        // 1. 计次票出站同样提示「本次乘车费用预计将会在30分钟内扣除」：绝不能误判成普通码实付
+        val exitPass = MetroNotificationParser.parse("出站成功-陕西南路 | 本次乘车费用预计将会在30分钟内扣除")
+        assertTrue(exitPass.isExitOrComplete)
+        assertEquals("陕西南路", exitPass.exitStation)
+        assertNull("预计30分钟内扣除不应判成普通码实付", exitPass.actualPaidYuan)
+        assertFalse(exitPass.isSingleTicketPageOrNotice)
+
+        // 2. 单人票页带顶部横幅「11月26日开售轨道交通计次票」与底部「计次票」图标：必须识别为单人票，绝不误判为计次票
+        val singleTicket = MetroNotificationParser.parse("单人票 | 11月26日开售轨道交通计次票 | 无感换乘 | 默认支付方式 | 计次票")
+        assertTrue(singleTicket.isSingleTicketPageOrNotice)
+        assertFalse("单人票页绝不能误判为计次票", singleTicket.isPassSignal)
+
+        // 3. 计次票页独有「剩余:41次 + 到期时间：2026-12-31」：精准提取余次与到期日
+        val passPage = MetroNotificationParser.parse("轨道交通计次票 | 剩余:41次 | 到期时间：2026-12-31")
+        assertTrue(passPage.isPassSignal)
+        assertFalse(passPage.isSingleTicketPageOrNotice)
+        assertEquals(41.0, passPage.remainingRides!!, 0.001)
+        assertEquals(LocalDate.of(2026, 12, 31), passPage.expiryDate)
+
+        // 4. 真实普通码扣款通知：准确提取实付金额
+        val realPaid = MetroNotificationParser.parse("Metro大都会 | 扣款成功 实付 ¥5.00元")
+        assertEquals(5.0, realPaid.actualPaidYuan!!, 0.001)
     }
 }

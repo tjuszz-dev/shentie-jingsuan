@@ -156,7 +156,84 @@ object WidgetPinHelper {
 }
 
 /**
- * 可选开启：识别 Metro 大都会进出站通知自动同步计次票（支持 0.5 次进站乘车中、出站自动完结、精确余次覆盖与普通码自动记账）。
+ * 纯函数解析器：基于上海地铁 Metro 大都会真实通知/文案特征做无歧义识别，便于单测回归验证。
+ */
+data class ParsedMetroNotice(
+    val remainingRides: Double? = null,
+    val expiryDate: LocalDate? = null,
+    val entryStation: String? = null,
+    val exitStation: String? = null,
+    val isEntryOnly: Boolean = false,
+    val isExitOrComplete: Boolean = false,
+    val isSingleTicketPageOrNotice: Boolean = false,
+    val isPassSignal: Boolean = false,
+    val actualPaidYuan: Double? = null
+)
+
+object MetroNotificationParser {
+    private val REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|可用|还剩|剩|余)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次?""")
+    private val EXPIRY_REGEX = Regex("""(?:到期时间|有效期至|到期日)\s*[:：]?\s*(\d{4}-\d{2}-\d{2})""")
+    private val ENTRY_NOTIF_REGEX = Regex("""(?:成功进站|进站成功|已进站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
+    private val EXIT_NOTIF_REGEX = Regex("""(?:成功出站|出站成功|已出站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
+    private val PAID_REGEX = Regex("""(?:实付|实际扣款|扣款成功|已扣款|支付成功|实扣|扣费)\s*[:：]?\s*¥?\s*(\d{1,2}(?:\.\d{1,2})?)\s*元?""")
+
+    fun parse(combined: String): ParsedMetroNotice {
+        val rem = REM_REGEX.find(combined)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it in 0.0..90.0 }
+        val exp = EXPIRY_REGEX.find(combined)?.groupValues?.getOrNull(1)?.let {
+            runCatching { LocalDate.parse(it) }.getOrNull()
+        }
+
+        // 1. 「单人票」页独有特征：单人票 +（无感换乘 / 默认支付方式）；同时剔除顶部横幅「11月26日开售轨道交通计次票」误匹配
+        val isSingleTicket = combined.contains("单人票") &&
+            (combined.contains("无感换乘") || combined.contains("默认支付方式"))
+        val strippedPromo = combined
+            .replace("11月26日开售轨道交通计次票", "")
+            .replace("开售轨道交通计次票", "")
+
+        // 2. 计次票独有特征：剩余:XX次 + 到期时间：YYYY-MM-DD，或非横幅/非单人票场景下明确出现计次票核销文案
+        val isPassSignal = !isSingleTicket && (
+            rem != null ||
+                exp != null ||
+                strippedPromo.contains("计次票") ||
+                strippedPromo.contains("次票") ||
+                strippedPromo.contains("抵扣")
+            )
+
+        val entryStation = ENTRY_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        val exitStation = EXIT_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+        val isEntryOnly = (entryStation != null || combined.contains("进站")) && !combined.contains("出站")
+        val isExitOrComplete = !isEntryOnly && (
+            exitStation != null || combined.contains("出站") || combined.contains("过闸") ||
+                combined.contains("行程结束") || combined.contains("已完结") ||
+                combined.contains("乘车完成") || combined.contains("核销") ||
+                combined.contains("扣次") || combined.contains("扣减")
+            )
+
+        // 3. 实测：计次票出站同样显示「本次乘车费用预计将会在30分钟内扣除」，绝不能据此判成普通码！
+        //    只有出现明确实付金额且不含“预计将会在30分钟内扣除”等延迟扣费提示时，才判定为普通码实付扣款。
+        val isDelayedNoticeOnly = combined.contains("预计将会在") || combined.contains("30分钟内扣除")
+        val paid = if (isDelayedNoticeOnly) {
+            null
+        } else {
+            PAID_REGEX.find(combined)?.groupValues?.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0.0 }
+        }
+
+        return ParsedMetroNotice(
+            remainingRides = rem,
+            expiryDate = exp,
+            entryStation = entryStation,
+            exitStation = exitStation,
+            isEntryOnly = isEntryOnly,
+            isExitOrComplete = isExitOrComplete,
+            isSingleTicketPageOrNotice = isSingleTicket,
+            isPassSignal = isPassSignal,
+            actualPaidYuan = paid
+        )
+    }
+}
+
+/**
+ * 可选开启：识别 Metro 大都会进出站通知自动同步计次票（支持 0.5 次进站乘车中、出站自动完结、精确余次/到期日校准与普通码自动记账）。
  * （不使用无障碍服务 AccessibilityService，严格符合小米应用商店与 Google Play 审核规范）
  */
 class MetroExitNotificationService : NotificationListenerService() {
@@ -165,10 +242,6 @@ class MetroExitNotificationService : NotificationListenerService() {
     companion object {
         private var lastDeductMs: Long = 0L
         private var lastEntryMs: Long = 0L
-        private val REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|可用|还剩|剩|余)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次?""")
-        private val ENTRY_NOTIF_REGEX = Regex("""(?:成功进站|进站成功|已进站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
-        private val EXIT_NOTIF_REGEX = Regex("""(?:成功出站|出站成功|已出站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
-        private val PAID_REGEX = Regex("""(?:实付|扣款|支付|扣费|金额)\s*[:：]?\s*¥?\s*(\d{1,2}(?:\.\d{1,2})?)\s*元?""")
     }
 
     override fun onListenerDisconnected() {
@@ -190,9 +263,10 @@ class MetroExitNotificationService : NotificationListenerService() {
         if (combined.isBlank()) return
 
         val isMetroPkg = pkg in MetroQuickLauncher.METRO_PACKAGES
-        val mentionsMetro = combined.contains("大都会") || combined.contains("轨道交通计次票") ||
-            combined.contains("上海地铁") || combined.contains("申通地铁")
+        val mentionsMetro = combined.contains("大都会") || combined.contains("上海地铁") || combined.contains("申通地铁")
         if (!isMetroPkg && !mentionsMetro) return
+
+        val parsed = MetroNotificationParser.parse(combined)
 
         scope.launch {
             val repo = StoreRepository(applicationContext)
@@ -201,22 +275,22 @@ class MetroExitNotificationService : NotificationListenerService() {
 
             repo.recordCapturedMetroNotification("[$pkg] $combined")
 
-            // 1. 通知直接包含“剩余 X / X.5 次” -> 精确覆盖校准
-            val remMatch = REM_REGEX.find(combined)
-            if (remMatch != null && trk.hasActivePass && trk.activePass != null) {
-                val exactRem = remMatch.groupValues[1].toDoubleOrNull()
-                if (exactRem != null && exactRem in 0.0..90.0) {
-                    val p = trk.activePass
-                    val whole = kotlin.math.floor(exactRem).toInt()
+            // 1. 计次票专属特征（剩余:XX次 / 到期时间：YYYY-MM-DD）：仅在非在途状态或明确给出 .5 次时自动校准真实余次与到期日
+            if (parsed.isPassSignal && parsed.remainingRides != null && trk.hasActivePass && trk.activePass != null) {
+                val p = trk.activePass
+                val hasHalf = (parsed.remainingRides - kotlin.math.floor(parsed.remainingRides)) >= 0.4
+                if (!p.isHalfRideInTransit || hasHalf) {
+                    val whole = kotlin.math.floor(parsed.remainingRides).toInt()
+                    val expDate = parsed.expiryDate ?: LocalDate.parse(p.expiryDate)
                     repo.calibrateActivePass(
                         tierRides = p.tierRides,
                         priceYuan = p.priceYuan,
                         remainingRides = whole,
-                        activatedDate = LocalDate.parse(p.activatedDate),
-                        expiryDate = LocalDate.parse(p.expiryDate),
-                        sourceLabel = "大都会通知校准(${remMatch.groupValues[1]}次)"
+                        activatedDate = expDate.minusDays(30),
+                        expiryDate = expDate,
+                        sourceLabel = "大都会通知校准(${parsed.remainingRides}次)"
                     )
-                    if (exactRem - whole >= 0.4) {
+                    if (hasHalf) {
                         repo.onGateEntryHalfRide("大都会通知(.5次乘车中)")
                     }
                     refreshWidgetsAndAlarms(repo)
@@ -224,39 +298,32 @@ class MetroExitNotificationService : NotificationListenerService() {
                 }
             }
 
-            val entryStation = ENTRY_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val exitStation = EXIT_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-            val isEntryOnly = (entryStation != null || combined.contains("进站")) && !combined.contains("出站")
-            val isExitOrComplete = !isEntryOnly && (
-                exitStation != null || combined.contains("出站") || combined.contains("过闸") ||
-                    combined.contains("行程结束") || combined.contains("已完结") ||
-                    combined.contains("乘车完成") || combined.contains("核销") ||
-                    combined.contains("扣次") || combined.contains("扣减")
-                )
-            val mentionsPass = combined.contains("计次票") || combined.contains("次票") || combined.contains("抵扣")
-            val paid = PAID_REGEX.find(combined)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
             val now = System.currentTimeMillis()
+            val inTransit = trk.activePass?.isHalfRideInTransit == true
 
-            // 2. 纯进站通知 -> 若持次票且涉及次票，记为 0.5 次乘车中，不提前扣满
-            if (isEntryOnly && trk.hasActivePass && (mentionsPass || isMetroPkg)) {
+            // 2. 纯进站通知 -> 排除单人票特征后，记为 0.5 次乘车中，不提前扣满
+            if (parsed.isEntryOnly && !parsed.isSingleTicketPageOrNotice && trk.hasActivePass && (parsed.isPassSignal || isMetroPkg)) {
                 if (now - lastEntryMs > 5 * 60 * 1000L) {
                     lastEntryMs = now
-                    repo.onGateEntryHalfRide(entryStation?.let { "${it}站进站" } ?: "大都会进站通知")
+                    repo.onGateEntryHalfRide(parsed.entryStation?.let { "${it}站进站" } ?: "大都会进站通知")
                     refreshWidgetsAndAlarms(repo)
                 }
                 return@launch
             }
 
-            // 3. 出站/核销通知 -> 扣完本趟次票（防 6 分钟内重复触发）
-            if (trk.hasActivePass && ((mentionsPass && isExitOrComplete) || (isMetroPkg && isExitOrComplete && (paid == null || paid == 0.0)))) {
+            // 3. 出站/核销通知 -> 计次票出站同样可能提示「本次乘车费用预计将会在30分钟内扣除」，绝不误判为普通码；
+            //    只要当前在途或满足计次票出站条件且无真实实付扣款，立即扣完本趟次票（-0.5 -> 整次完成）
+            if (trk.hasActivePass && parsed.isExitOrComplete && !parsed.isSingleTicketPageOrNotice &&
+                parsed.actualPaidYuan == null && (inTransit || parsed.isPassSignal || isMetroPkg)
+            ) {
                 if (now - lastDeductMs > 6 * 60 * 1000L) {
                     lastDeductMs = now
-                    repo.consumeOnePassRide(exitStation?.let { "${it}站出站自动扣次" } ?: "大都会出站通知自动扣次")
+                    repo.consumeOnePassRide(parsed.exitStation?.let { "${it}站出站自动扣次" } ?: "大都会出站通知自动扣次")
                     refreshWidgetsAndAlarms(repo)
                 }
-            } else if (paid != null && paid > 0.0 && (isMetroPkg || mentionsMetro)) {
+            } else if (parsed.actualPaidYuan != null && (isMetroPkg || mentionsMetro)) {
                 // 4. 普通码实付扣款自动记账
-                repo.recordRealNormalFarePaid(paid, "大都会普通码扣款 ¥$paid")
+                repo.recordRealNormalFarePaid(parsed.actualPaidYuan, "大都会普通码扣款 ¥${parsed.actualPaidYuan}")
                 refreshWidgetsAndAlarms(repo)
             }
         }
