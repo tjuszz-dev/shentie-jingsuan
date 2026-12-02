@@ -91,7 +91,7 @@ fun CalculatorScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "测算周期：${result.startDate} 至 ${result.endDate}（${result.workdayCount} 个工作日 / ${result.totalTrips} 趟）",
+                        text = "未来一年：${result.startDate} 至 ${result.endDate}（${result.workdayCount} 个通勤日 / ${result.totalTrips} 趟）",
                         color = Color(0xFFBFDBFE),
                         fontSize = 12.sp
                     )

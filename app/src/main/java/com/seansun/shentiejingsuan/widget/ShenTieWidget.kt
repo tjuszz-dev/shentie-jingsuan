@@ -36,10 +36,8 @@ object ShenTieWidgetUpdater {
         val repo = StoreRepository(appCtx)
         val (profile, tracker) = repo.snapshot()
         val now = LocalDateTime.now()
-        val res = UniversalMetroPlanner.calculate(profile, tracker, LocalDate.now())
-        val next = res.trips.firstOrNull {
-            !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(25))
-        } ?: res.trips.firstOrNull()
+        val res = UniversalMetroPlanner.calculate(profile, tracker, now)
+        val next = res.trips.firstOrNull()
 
         val activePass = if (tracker.hasActivePass) tracker.activePass else null
         val passHalf = activePass?.effectiveHalfRides ?: 0

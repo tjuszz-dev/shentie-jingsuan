@@ -252,11 +252,17 @@ function diffDays(a, b) {
   return Math.round((parseDate(b) - parseDate(a)) / 86400000);
 }
 
-function calculatePlan(profile, tracker, refDateStr) {
+function fmtTime(dt) {
+  return `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+}
+
+function calculatePlan(profile, tracker, nowInput) {
   const fc = Number(profile.fareCommute || 0);
   if (fc <= 0) {
     return {
       ready: false,
+      startDate: '',
+      endDate: '',
       workdayCount: 0,
       totalTrips: 0,
       pureNormalTotal: 0,
@@ -277,8 +283,13 @@ function calculatePlan(profile, tracker, refDateStr) {
     };
   }
 
-  const startDay = (!refDateStr || refDateStr < profile.planStartDate) ? profile.planStartDate : refDateStr;
-  const endDay = profile.planEndDate || '2027-12-31';
+  // 始终从「当前真实日期与时刻」滚动推算至未来一整年（365天），过去已发生的时间无法更改
+  const nowDt = (nowInput instanceof Date) ? nowInput : new Date();
+  const startDay = (typeof nowInput === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(nowInput))
+    ? nowInput
+    : fmtDate(nowDt);
+  const nowClock = (typeof nowInput === 'string') ? null : fmtTime(nowDt);
+  const endDay = addDays(startDay, 365);
   const busLegs = Number(profile.busLegs || 0);
   const promo = Number(profile.qrPromo || 0);
   const effCost = (fare, hasBus) => Math.max(0.01, fare - (hasBus ? 1 : 0) - promo);
@@ -289,6 +300,17 @@ function calculatePlan(profile, tracker, refDateStr) {
   const rawTrips = [];
   const rawDays = [];
   let wkWeekCounter = 0;
+
+  const isFutureTripOnStartDay = (dateStr, timeStr) => {
+    if (dateStr !== startDay || !nowClock) return true;
+    return timeStr >= nowClock;
+  };
+  const pushIfUpcoming = (idxs, tripObj) => {
+    if (!isFutureTripOnStartDay(tripObj.date, tripObj.time)) return;
+    tripObj.index = rawTrips.length;
+    idxs.push(rawTrips.length);
+    rawTrips.push(tripObj);
+  };
 
   let d = startDay;
   while (d <= endDay) {
@@ -324,37 +346,30 @@ function calculatePlan(profile, tracker, refDateStr) {
       const amBus = busLegs >= 1;
       const pmBus = busLegs >= 2;
       if (leg !== 'BACK') {
-        idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: profile.commuteAmTime || '08:00', from: homeLabel, to: workLabel, label: '去程', fare: fc, hasBus: amBus, eff: effCost(fc, amBus) });
+        pushIfUpcoming(idxs, { date: d, time: profile.commuteAmTime || '08:00', from: homeLabel, to: workLabel, label: '去程', fare: fc, hasBus: amBus, eff: effCost(fc, amBus) });
       }
       if (leg !== 'GO') {
         if (hasValidStop) {
           const stopLabel = side.workdayStopName || '中途站';
           const f1 = Number(side.fareWorkToStop);
           const f2 = Number(side.fareStopToHome);
-          idxs.push(rawTrips.length);
-          rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: stopLabel, label: '中途下车', fare: f1, hasBus: false, eff: effCost(f1, false) });
-          idxs.push(rawTrips.length);
-          rawTrips.push({ index: rawTrips.length, date: d, time: '18:45', from: stopLabel, to: homeLabel, label: '中途返家', fare: f2, hasBus: pmBus, eff: effCost(f2, pmBus) });
+          pushIfUpcoming(idxs, { date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: stopLabel, label: '中途下车', fare: f1, hasBus: false, eff: effCost(f1, false) });
+          pushIfUpcoming(idxs, { date: d, time: '18:45', from: stopLabel, to: homeLabel, label: '中途返家', fare: f2, hasBus: pmBus, eff: effCost(f2, pmBus) });
         } else {
-          idxs.push(rawTrips.length);
-          rawTrips.push({ index: rawTrips.length, date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: homeLabel, label: '返程', fare: fc, hasBus: pmBus, eff: effCost(fc, pmBus) });
+          pushIfUpcoming(idxs, { date: d, time: profile.commutePmTime || '18:00', from: workLabel, to: homeLabel, label: '返程', fare: fc, hasBus: pmBus, eff: effCost(fc, pmBus) });
         }
       }
       // 每日高频多趟（外勤 / 销售 / 跨校区巡课：每日 3~4 趟）
       const extraDaily = (leg !== 'GO' && leg !== 'BACK') ? Math.max(0, Math.min(4, Number(profile.dailyTrips || 2) - 2)) : 0;
       for (let ex = 0; ex < extraDaily; ex++) {
-        idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: ex === 0 ? '13:30' : '15:30', from: workLabel, to: homeLabel, label: `日间外勤${ex + 1}`, fare: fc, hasBus: false, eff: effCost(fc, false) });
+        pushIfUpcoming(idxs, { date: d, time: ex === 0 ? '13:30' : '15:30', from: workLabel, to: homeLabel, label: `日间外勤${ex + 1}`, fare: fc, hasBus: false, eff: effCost(fc, false) });
       }
     }
     if (hasValidWk) {
       const wkLabel = side.weekendDestName || '目的站';
       const fw = Number(side.fareHomeToWeekendDest);
-      idxs.push(rawTrips.length);
-      rawTrips.push({ index: rawTrips.length, date: d, time: '10:00', from: homeLabel, to: wkLabel, label: '休息日去程', fare: fw, hasBus: false, eff: effCost(fw, false) });
-      idxs.push(rawTrips.length);
-      rawTrips.push({ index: rawTrips.length, date: d, time: '16:00', from: wkLabel, to: homeLabel, label: '休息日返程', fare: fw, hasBus: false, eff: effCost(fw, false) });
+      pushIfUpcoming(idxs, { date: d, time: '10:00', from: homeLabel, to: wkLabel, label: '休息日去程', fare: fw, hasBus: false, eff: effCost(fw, false) });
+      pushIfUpcoming(idxs, { date: d, time: '16:00', from: wkLabel, to: homeLabel, label: '休息日返程', fare: fw, hasBus: false, eff: effCost(fw, false) });
     }
     // 寒暑假外出游玩 / 辅导班坐地铁
     const sbOut = profile.studentBreaks;
@@ -363,10 +378,8 @@ function calculatePlan(profile, tracker, refDateStr) {
       const outDays = perWk === 1 ? [6] : (perWk === 2 ? [3, 6] : [2, 4, 6]);
       if (outDays.includes(wd)) {
         const bf = Math.max(3, Number(sbOut.breakOutingFare || 5));
-        idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: '10:30', from: homeLabel, to: '假期外出', label: `${note}外出去程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
-        idxs.push(rawTrips.length);
-        rawTrips.push({ index: rawTrips.length, date: d, time: '17:00', from: '假期外出', to: homeLabel, label: `${note}外出返程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
+        pushIfUpcoming(idxs, { date: d, time: '10:30', from: homeLabel, to: '假期外出', label: `${note}外出去程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
+        pushIfUpcoming(idxs, { date: d, time: '17:00', from: '假期外出', to: homeLabel, label: `${note}外出返程`, fare: bf, hasBus: false, eff: effCost(bf, false) });
       }
     }
     rawDays.push({ date: d, wd, isWorkday: work, note, tripIndices: idxs });
@@ -541,13 +554,12 @@ function calculatePlan(profile, tracker, refDateStr) {
   const qrTrips = outTrips.filter(t => t.payChoice === 'QR');
   const comboQrFuture = calcNormal(qrTrips);
   const newPassCash = recPasses.filter(p => !p.isOwned).reduce((s, p) => s + p.price, 0);
-  const ownedFace = recPasses.filter(p => p.isOwned).reduce((s, p) => s + p.price, 0);
+  // 严格从此刻向未来比较（过去沉没成本已不可改变，绝不干扰未来最优决策）
   const futureCombo = Math.round((newPassCash + comboQrFuture) * 10) / 10;
-  const fullCombo = Math.round(((tracker.sunkPassCost || 0) + (tracker.sunkNormalCost || 0) + ownedFace + futureCombo) * 10) / 10;
 
-  const recommendPass = recPasses.length > 0 && fullCombo < pureNormalTotal - 0.5;
-  const bestTotal = recommendPass ? fullCombo : pureNormalTotal;
-  const saved = Math.max(0, Math.round((pureNormalTotal - bestTotal) * 10) / 10);
+  const recommendPass = recPasses.length > 0 && futureCombo < pureNormalFuture - 0.5;
+  const bestFuture = recommendPass ? futureCombo : pureNormalFuture;
+  const saved = Math.max(0, Math.round((pureNormalFuture - bestFuture) * 10) / 10);
   const skipCount = outTrips.filter(t => t.skipPassAlert).length;
 
   let diagnostics = null;
@@ -583,8 +595,8 @@ function calculatePlan(profile, tracker, refDateStr) {
 
   const firstTier = recPasses.length > 0 ? `${recPasses[0].tierRides}次票` : '计次票';
   const shareText = recommendPass
-    ? `【沪上通勤精算】${homeLabel}⇄${workLabel}（单程¥${fc}）\n推荐${firstTier}混搭：¥${bestTotal} vs 普通码 ¥${pureNormalTotal}，净省 ¥${saved}！`
-    : `【沪上通勤精算】${homeLabel}⇄${workLabel}（单程¥${fc}）\n直接刷普通码最省（约¥${pureNormalTotal}），无需买计次票！`;
+    ? `【沪上通勤精算】${homeLabel}⇄${workLabel}（单程¥${fc}，${startDay}起未来一年）\n推荐${firstTier}混搭：未来预计 ¥${bestFuture} vs 纯普通码 ¥${pureNormalFuture}，净省 ¥${saved}！`
+    : `【沪上通勤精算】${homeLabel}⇄${workLabel}（单程¥${fc}，${startDay}起未来一年）\n直接刷普通码最省（未来一年约¥${pureNormalFuture}），无需买计次票！`;
 
   const days = rawDays.map(rd => ({
     ...rd,
@@ -602,14 +614,16 @@ function calculatePlan(profile, tracker, refDateStr) {
 
   return {
     ready: true,
+    startDate: startDay,
+    endDate: endDay,
     workdayCount: days.filter(x => x.isWorkday).length,
     totalTrips: outTrips.length,
-    pureNormalTotal,
-    optimalComboTotal: bestTotal,
-    futureComboCost: recommendPass ? futureCombo : pureNormalFuture,
+    pureNormalTotal: pureNormalFuture,
+    optimalComboTotal: bestFuture,
+    futureComboCost: bestFuture,
     saved,
     recommendPass,
-    headline: recommendPass ? `推荐${firstTier} · 净省 ¥${saved}` : '直接刷普通码最划算',
+    headline: recommendPass ? `推荐${firstTier} · 未来一年省 ¥${saved}` : '直接刷普通码最划算',
     subAdvice: recommendPass
       ? `${recPasses.length}张次票${skipCount > 0 ? ' · ' + skipCount + '趟切普通码' : ''}${zeroWasteDays > 0 ? ' · 避假省' + zeroWasteDays + '天' : ''}`
       : '满90九折/公交优惠后无需买次票',

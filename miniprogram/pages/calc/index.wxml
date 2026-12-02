@@ -2,7 +2,7 @@
   <!-- 顶部实时精算结论 -->
   <view class="card {{!result.ready ? 'hero-empty' : (result.recommendPass ? 'hero-blue' : 'hero-green')}}">
     <block wx:if="{{result.ready}}">
-      <view style="font-size: 22rpx; opacity: 0.82;">{{result.workdayCount}}个{{actionLabel}}日 · 共{{result.totalTrips}}趟</view>
+      <view style="font-size: 22rpx; opacity: 0.82;">{{result.startDate}}起未来一年 · {{result.workdayCount}}个{{actionLabel}}日 · 共{{result.totalTrips}}趟</view>
       <view style="font-size: 38rpx; font-weight: 800; margin: 8rpx 0;">{{result.headline}}</view>
       <view style="font-size: 24rpx; opacity: 0.9;">{{result.subAdvice}}</view>
       <view class="metrics-box">

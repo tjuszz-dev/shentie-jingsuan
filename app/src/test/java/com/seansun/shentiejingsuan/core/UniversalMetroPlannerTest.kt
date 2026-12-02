@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 class UniversalMetroPlannerTest {
 
@@ -121,5 +122,28 @@ class UniversalMetroPlannerTest {
         assertEquals("44", exited.displayRemaining)
         assertFalse(exited.isHalfRideInTransit)
         assertEquals(44, exited.wholeRidesForPlanning)
+    }
+
+    @Test
+    fun rolling365DayForwardPlanner_skipsPastTripsTodayAndReoptimizesFromNow() {
+        val profile = CommuteProfile(
+            homeStation = "莘庄",
+            workStation = "人民广场",
+            fareCommute = 5,
+            commuteAmTime = "08:00",
+            commutePmTime = "18:00"
+        )
+        // 晚间 19:30：今日早晚通勤均已过去，未来一年起止应为 2026-12-02 .. 2027-12-02，首趟从次日 08:00 起算
+        val nowEvening = LocalDateTime.of(2026, 12, 2, 19, 30)
+        val resEvening = UniversalMetroPlanner.calculate(profile, UserTrackerState(), nowEvening)
+        assertEquals(LocalDate.of(2026, 12, 2), resEvening.startDate)
+        assertEquals(LocalDate.of(2027, 12, 2), resEvening.endDate)
+        assertEquals(LocalDate.of(2026, 12, 3), resEvening.trips.first().date)
+
+        // 上午 10:00：仅早高峰已过，今日 18:00 返程仍在计划内
+        val nowMorning = LocalDateTime.of(2026, 12, 2, 10, 0)
+        val resMorning = UniversalMetroPlanner.calculate(profile, UserTrackerState(), nowMorning)
+        assertEquals(LocalDate.of(2026, 12, 2), resMorning.trips.first().date)
+        assertEquals(18, resMorning.trips.first().time.hour)
     }
 }

@@ -213,9 +213,9 @@
     }
 
     function render() {
-      const today = STJS.fmtDate(new Date());
-      const ref = tracker.hasActivePass ? today : profile.planStartDate;
-      const res = STJS.calculatePlan(profile, tracker, ref);
+      const now = new Date();
+      const today = STJS.fmtDate(now);
+      const res = STJS.calculatePlan(profile, tracker, now);
       window.__shareTxt = res.shareText;
       const root = document.getElementById('appRoot');
       const isStandalone = window.navigator.standalone === true;
@@ -227,7 +227,7 @@
           </div>`;
         root.innerHTML = tipBanner + `
           <div class="card hero">
-            <div style="font-size:12px;opacity:0.85;">${profile.planStartDate} 至 ${profile.planEndDate} · ${res.workdayCount}个工作日 (${res.totalTrips}趟)</div>
+            <div style="font-size:12px;opacity:0.85;">${res.startDate} 起未来一年（至 ${res.endDate}） · ${res.workdayCount}个通勤日 (${res.totalTrips}趟)</div>
             <div style="font-size:21px;font-weight:800;margin:8px 0 4px;">${res.headline}</div>
             <div style="font-size:13px;opacity:0.92;">${res.subAdvice}</div>
             <div class="metrics">
@@ -432,7 +432,7 @@
               <button class="btn btn-tonal" onclick="onWorkToday()">今天临时加班</button>
             </div>
             <div style="margin-top:12px;background:#F0FDF4;color:#166534;padding:10px 12px;border-radius:10px;font-size:12px;font-weight:600;">
-              实时重算：从当前状态至 ${profile.planEndDate} 预计还需 ${res.futureComboCost} 元（含 ${res.skipCount} 趟短途智能切回普通码）。
+              实时重算：从此刻起未来一年（至 ${res.endDate}）预计还需 ${res.futureComboCost} 元（含 ${res.skipCount} 趟短途智能切回普通码）。
             </div>
           </div>
 
@@ -548,12 +548,22 @@
     }
     function onMisPass() {
       if (!tracker.hasActivePass || !tracker.activePass) { alert('请先保存当前计次票余次'); return; }
+      const msg =
+        '【错刷计次票 · 急救最优解】\n\n' +
+        '① 首选 0 损失：若刚进站未乘车，立刻找站厅「服务中心人工窗口」，说明“我刚刷错码进站，请帮我取消本次进站记录”，撤销后重刷普通单人码！\n\n' +
+        '② 若已乘车/出站无法取消：点【确定】扣减 1 次，并从此刻起重算未来一年最优排期；点【取消】先去找人工。';
+      if (!confirm(msg)) return;
       tracker.activePass.remainingRides = Math.max(0, tracker.activePass.remainingRides - 1);
-      logAndSave('错刷计次票 / 临时多坐1趟', `余次减至 ${tracker.activePass.remainingRides} 次，后续方案已自动重算`);
+      logAndSave('错刷计次票(无法取消)', `余次减至 ${tracker.activePass.remainingRides} 次，已从此刻重算未来一年最优解`);
     }
     function onMisQr() {
-      tracker.sunkNormalCost = (tracker.sunkNormalCost || 0) + profile.fareCommute;
-      logAndSave(`误刷普通码 (${profile.fareCommute}元)`, '保留次票额度自动抵扣后续行程');
+      const msg =
+        '【误刷普通码 · 急救最优解】\n\n' +
+        '① 首选 0 损失：若刚进站未乘车，立刻找站厅「服务中心人工窗口」，说明“我刚刷错码进站，请帮我取消本次进站记录”，撤销后重刷计次票码！\n\n' +
+        '② 若已乘车/出站无法取消：点【确定】记录本次，保留次票余次并从此刻起重算未来一年最优解；点【取消】先去找人工。';
+      if (!confirm(msg)) return;
+      tracker.sunkNormalCost = (tracker.sunkNormalCost || 0) + (profile.fareCommute || 5);
+      logAndSave(`误刷普通码 (${profile.fareCommute || 5}元)`, '次票未扣，已从此刻重算未来一年最优排期');
     }
     function onLeaveToday() {
       const d = STJS.fmtDate(new Date());

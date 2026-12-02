@@ -77,8 +77,7 @@ Page({
   reload() {
     const profile = app.getProfile();
     const tracker = app.getTracker();
-    const ref = tracker.hasActivePass ? fmtDate(new Date()) : profile.planStartDate;
-    const result = calculatePlan(profile, tracker, ref);
+    const result = calculatePlan(profile, tracker, new Date());
 
     const cw = profile.customWorkdays || [1, 2, 3, 4, 5];
     const labels = ['一', '二', '三', '四', '五', '六', '日'];

@@ -53,6 +53,18 @@
             </intent-filter>
         </service>
 
+        <!-- 控制中心下拉快捷磁贴：一眼看刷次票还是普通码，点一下直接打开大都会 -->
+        <service
+            android:name=".metro.ShenTieQuickTileService"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/quick_tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".alarm.CommuteAlarmReceiver"
             android:exported="false">

@@ -15,8 +15,7 @@ Page({
   loadData() {
     const profile = app.getProfile();
     const tracker = app.getTracker();
-    const ref = tracker.hasActivePass ? fmtDate(new Date()) : profile.planStartDate;
-    const result = calculatePlan(profile, tracker, ref);
+    const result = calculatePlan(profile, tracker, new Date());
     const safeIdx = Math.min(this.data.monthIdx, Math.max(0, result.months.length - 1));
     this.setData({
       result,

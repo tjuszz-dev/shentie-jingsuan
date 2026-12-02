@@ -98,12 +98,8 @@ class QuickLaunchActivity : Activity() {
             val repo = StoreRepository(applicationContext)
             val (prof, nextTrip) = runBlocking {
                 val (p, t) = repo.snapshot()
-                val now = LocalDateTime.now()
-                val res = UniversalMetroPlanner.calculate(p, t, LocalDate.now())
-                val next = res.trips.firstOrNull {
-                    !LocalDateTime.of(it.date, it.time).isBefore(now.minusMinutes(25))
-                } ?: res.trips.firstOrNull()
-                p to next
+                val res = UniversalMetroPlanner.calculate(p, t, LocalDateTime.now())
+                p to res.trips.firstOrNull()
             }
             MetroQuickLauncher.launchMetroWithTip(applicationContext, prof, nextTrip)
         }
@@ -169,7 +165,9 @@ class MetroExitNotificationService : NotificationListenerService() {
     companion object {
         private var lastDeductMs: Long = 0L
         private var lastEntryMs: Long = 0L
-        private val REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|可用|还剩|剩|余)\s*[:：]?\s*(\d{1,2})\s*次?""")
+        private val REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|可用|还剩|剩|余)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次?""")
+        private val ENTRY_NOTIF_REGEX = Regex("""(?:成功进站|进站成功|已进站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
+        private val EXIT_NOTIF_REGEX = Regex("""(?:成功出站|出站成功|已出站)\s*[-—:：]?\s*([^\s\d，。！!|]{1,12})?""")
         private val PAID_REGEX = Regex("""(?:实付|扣款|支付|扣费|金额)\s*[:：]?\s*¥?\s*(\d{1,2}(?:\.\d{1,2})?)\s*元?""")
     }
 
@@ -203,28 +201,34 @@ class MetroExitNotificationService : NotificationListenerService() {
 
             repo.recordCapturedMetroNotification("[$pkg] $combined")
 
-            // 1. 通知直接包含“剩余 X 次” -> 精确覆盖校准
+            // 1. 通知直接包含“剩余 X / X.5 次” -> 精确覆盖校准
             val remMatch = REM_REGEX.find(combined)
             if (remMatch != null && trk.hasActivePass && trk.activePass != null) {
-                val exactRem = remMatch.groupValues[1].toIntOrNull()
-                if (exactRem != null && exactRem in 0..90) {
+                val exactRem = remMatch.groupValues[1].toDoubleOrNull()
+                if (exactRem != null && exactRem in 0.0..90.0) {
                     val p = trk.activePass
+                    val whole = kotlin.math.floor(exactRem).toInt()
                     repo.calibrateActivePass(
                         tierRides = p.tierRides,
                         priceYuan = p.priceYuan,
-                        remainingRides = exactRem,
+                        remainingRides = whole,
                         activatedDate = LocalDate.parse(p.activatedDate),
                         expiryDate = LocalDate.parse(p.expiryDate),
-                        sourceLabel = "大都会通知校准"
+                        sourceLabel = "大都会通知校准(${remMatch.groupValues[1]}次)"
                     )
+                    if (exactRem - whole >= 0.4) {
+                        repo.onGateEntryHalfRide("大都会通知(.5次乘车中)")
+                    }
                     refreshWidgetsAndAlarms(repo)
                     return@launch
                 }
             }
 
-            val isEntryOnly = combined.contains("进站") && !combined.contains("出站")
+            val entryStation = ENTRY_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val exitStation = EXIT_NOTIF_REGEX.find(combined)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
+            val isEntryOnly = (entryStation != null || combined.contains("进站")) && !combined.contains("出站")
             val isExitOrComplete = !isEntryOnly && (
-                combined.contains("出站") || combined.contains("过闸") ||
+                exitStation != null || combined.contains("出站") || combined.contains("过闸") ||
                     combined.contains("行程结束") || combined.contains("已完结") ||
                     combined.contains("乘车完成") || combined.contains("核销") ||
                     combined.contains("扣次") || combined.contains("扣减")
@@ -237,7 +241,7 @@ class MetroExitNotificationService : NotificationListenerService() {
             if (isEntryOnly && trk.hasActivePass && (mentionsPass || isMetroPkg)) {
                 if (now - lastEntryMs > 5 * 60 * 1000L) {
                     lastEntryMs = now
-                    repo.onGateEntryHalfRide("大都会进站通知")
+                    repo.onGateEntryHalfRide(entryStation?.let { "${it}站进站" } ?: "大都会进站通知")
                     refreshWidgetsAndAlarms(repo)
                 }
                 return@launch
@@ -247,7 +251,7 @@ class MetroExitNotificationService : NotificationListenerService() {
             if (trk.hasActivePass && ((mentionsPass && isExitOrComplete) || (isMetroPkg && isExitOrComplete && (paid == null || paid == 0.0)))) {
                 if (now - lastDeductMs > 6 * 60 * 1000L) {
                     lastDeductMs = now
-                    repo.consumeOnePassRide("大都会出站通知自动扣次")
+                    repo.consumeOnePassRide(exitStation?.let { "${it}站出站自动扣次" } ?: "大都会出站通知自动扣次")
                     refreshWidgetsAndAlarms(repo)
                 }
             } else if (paid != null && paid > 0.0 && (isMetroPkg || mentionsMetro)) {

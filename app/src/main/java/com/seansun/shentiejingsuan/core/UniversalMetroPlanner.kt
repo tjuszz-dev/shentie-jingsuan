@@ -2,6 +2,7 @@ package com.seansun.shentiejingsuan.core
 
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -139,16 +140,60 @@ object ChinaHolidayCalendar {
 
 object UniversalMetroPlanner {
 
+    /**
+     * 实时前向精算入口：始终从当前时刻 `now` 开始，向未来滚动精算整整 365 天（跳过今日已过时段的行程，过去不可变更）。
+     */
     fun calculate(
         profile: CommuteProfile,
         tracker: UserTrackerState,
-        fromDate: LocalDate = LocalDate.parse(profile.planStartDate),
+        now: LocalDateTime,
         tiers: List<PassTier> = SHANGHAI_PASS_TIERS
     ): PlanComparisonResult {
-        val planStart = LocalDate.parse(profile.planStartDate)
-        val planEnd = LocalDate.parse(profile.planEndDate)
-        val startDay = if (fromDate.isBefore(planStart)) planStart else fromDate
+        val startDay = now.toLocalDate()
+        val planEnd = startDay.plusDays(365)
+        return calculateInternal(
+            profile = profile,
+            tracker = tracker,
+            startDay = startDay,
+            planEnd = planEnd,
+            cutoffTimeOnStartDay = now.toLocalTime(),
+            tiers = tiers
+        )
+    }
 
+    /**
+     * 按指定日期起算（兼容单测显式设定区间；若未超出配置终点则按配置终点，否则自动滚动 365 天）。
+     */
+    fun calculate(
+        profile: CommuteProfile,
+        tracker: UserTrackerState,
+        fromDate: LocalDate = LocalDate.now(),
+        tiers: List<PassTier> = SHANGHAI_PASS_TIERS
+    ): PlanComparisonResult {
+        val configuredEnd = runCatching { LocalDate.parse(profile.planEndDate) }.getOrNull()
+        val planEnd = if (configuredEnd != null && !fromDate.isAfter(configuredEnd)) {
+            configuredEnd
+        } else {
+            fromDate.plusDays(365)
+        }
+        return calculateInternal(
+            profile = profile,
+            tracker = tracker,
+            startDay = fromDate,
+            planEnd = planEnd,
+            cutoffTimeOnStartDay = null,
+            tiers = tiers
+        )
+    }
+
+    private fun calculateInternal(
+        profile: CommuteProfile,
+        tracker: UserTrackerState,
+        startDay: LocalDate,
+        planEnd: LocalDate,
+        cutoffTimeOnStartDay: LocalTime?,
+        tiers: List<PassTier>
+    ): PlanComparisonResult {
         if (startDay.isAfter(planEnd)) {
             return emptyResult(startDay, planEnd, tracker)
         }
@@ -361,13 +406,34 @@ object UniversalMetroPlanner {
                 indices.add(bIdx)
             }
 
+            if (cutoffTimeOnStartDay != null && d == startDay && indices.isNotEmpty()) {
+                val keptIndices = ArrayList<Int>(indices.size)
+                for (idx in indices) {
+                    val tr = rawTrips[idx]
+                    if (!tr.time.isBefore(cutoffTimeOnStartDay)) {
+                        keptIndices.add(idx)
+                    }
+                }
+                if (keptIndices.size != indices.size) {
+                    val keptTrips = keptIndices.map { rawTrips[it] }
+                    val firstDayIdx = indices.first()
+                    while (rawTrips.size > firstDayIdx) rawTrips.removeAt(rawTrips.lastIndex)
+                    indices.clear()
+                    for (tr in keptTrips) {
+                        val newIdx = rawTrips.size
+                        rawTrips.add(tr.copy(index = newIdx))
+                        indices.add(newIdx)
+                    }
+                }
+            }
+
             rawDays.add(RawDayInfo(d, work, note, doStop, doWeekend, indices))
             d = d.plusDays(1)
         }
 
-        // 方案 A：全程普通码（含满90元9折 + 公交联乘立减1元 + 乘车券）
+        // 方案 A：未来全程普通码（含满90元9折 + 公交联乘立减1元 + 乘车券，纯前向对比，不受历史沉没成本干扰）
         val pureNormalFuture = computeNormalWithDiscounts(rawTrips, promo)
-        val pureNormalTotal = tracker.sunkPassCostYuan + tracker.sunkNormalCostYuan + pureNormalFuture
+        val pureNormalTotal = Math.round(pureNormalFuture * 100.0) / 100.0
 
         // 方案 B/C：全局 DP（基于真实机会成本 effectiveQrCost 优化！）
         val active = if (tracker.hasActivePass) tracker.activePass else null
@@ -379,10 +445,9 @@ object UniversalMetroPlanner {
         val qrTrips = resolvedTrips.filter { it.payChoice == PayChoice.NORMAL_QR }
         val comboQrFuture = computeNormalWithDiscounts(qrTrips, promo)
         val newPassCashFuture = annotatedPasses.filter { !it.isCurrentOwned }.sumOf { it.priceYuan }
-        val ownedPassFace = annotatedPasses.filter { it.isCurrentOwned }.sumOf { it.priceYuan }
 
         val futureComboTotal = Math.round((newPassCashFuture + comboQrFuture) * 100.0) / 100.0
-        val fullComboComparisonTotal = Math.round((tracker.sunkPassCostYuan + tracker.sunkNormalCostYuan + ownedPassFace + futureComboTotal) * 100.0) / 100.0
+        val fullComboComparisonTotal = futureComboTotal
 
         val recommendPass = annotatedPasses.isNotEmpty() && fullComboComparisonTotal < pureNormalTotal - 0.5
         val bestTotal = if (recommendPass) fullComboComparisonTotal else pureNormalTotal

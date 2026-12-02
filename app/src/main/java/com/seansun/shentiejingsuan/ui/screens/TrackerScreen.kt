@@ -62,6 +62,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
 
     var showCalibrateDialog by remember { mutableStateOf(false) }
     var showBuyNewDialog by remember { mutableStateOf(false) }
+    var showMisPassDialog by remember { mutableStateOf(false) }
     var showMisNormalDialog by remember { mutableStateOf(false) }
 
     val now = LocalDateTime.now()
@@ -329,7 +330,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                                 if (!tracker.hasActivePass) {
                                     viewModel.showToast("请先在上方录入当前持有的计次票")
                                 } else {
-                                    viewModel.recordExtraPassSwipe("错刷计次票/临时出行")
+                                    showMisPassDialog = true
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -485,14 +486,68 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
         )
     }
 
+    if (showMisPassDialog) {
+        AlertDialog(
+            onDismissRequest = { showMisPassDialog = false },
+            title = { Text("错刷计次票 · 急救最优解") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFDCFCE7), RoundedCornerShape(8.dp))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = "① 首选 0 损失：若刚进站未乘车，立刻找站厅「服务中心人工窗口」，说明“我刚刷错码进站了，请帮我取消本次进站记录”，撤销后出闸重刷普通单人码！",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF166534)
+                        )
+                    }
+                    Text(
+                        text = "② 若已乘车/出站或人工无法撤销：点击下方「无法取消，从此刻重算」，扣减 1 次并从现在起重新规划未来一年最优方案。",
+                        fontSize = 12.sp,
+                        color = Color(0xFF475569)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.recordExtraPassSwipe("错刷计次票(无法取消)")
+                    showMisPassDialog = false
+                }) { Text("无法取消，从此刻重算") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showMisPassDialog = false
+                    viewModel.showToast("找人工取消进站后无需重算")
+                }) { Text("我先去找人工") }
+            }
+        )
+    }
+
     if (showMisNormalDialog) {
         var fareInput by remember { mutableStateOf(profile.fareCommute.toString()) }
         AlertDialog(
             onDismissRequest = { showMisNormalDialog = false },
-            title = { Text("记录误刷普通乘车码") },
+            title = { Text("误刷普通码 · 急救最优解") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("本来打算扣计次票，但进站扫成了普通单人码？输入该趟扣费金额，省下的 1 次次票会自动分配给后续行程：", fontSize = 12.sp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFDCFCE7), RoundedCornerShape(8.dp))
+                            .padding(10.dp)
+                    ) {
+                        Text(
+                            text = "① 首选 0 损失：若刚进站未乘车，立刻找站厅「服务中心人工窗口」，说明“我刚刷错码进站了，请帮我取消本次进站记录”，撤销后重刷计次票码！",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF166534)
+                        )
+                    }
+                    Text("② 若已乘车/出站无法取消：输入该趟扣费金额，省下的 1 次次票将从此刻起自动重排未来一年最优行程：", fontSize = 12.sp, color = Color(0xFF475569))
                     OutlinedTextField(
                         value = fareInput,
                         onValueChange = { fareInput = it.filter(Char::isDigit) },
@@ -507,9 +562,14 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                     val f = fareInput.toIntOrNull() ?: profile.fareCommute
                     viewModel.recordAccidentalNormalSwipe(f)
                     showMisNormalDialog = false
-                }) { Text("记录并重算") }
+                }) { Text("无法取消，从此刻重算") }
             },
-            dismissButton = { TextButton(onClick = { showMisNormalDialog = false }) { Text("取消") } }
+            dismissButton = {
+                TextButton(onClick = {
+                    showMisNormalDialog = false
+                    viewModel.showToast("找人工取消进站后无需重算")
+                }) { Text("我先去找人工") }
+            }
         )
     }
 }

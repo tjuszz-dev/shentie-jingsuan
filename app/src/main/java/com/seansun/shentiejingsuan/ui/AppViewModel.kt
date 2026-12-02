@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 data class AppUiState(
     val isLoading: Boolean = true,
@@ -41,8 +42,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         repo.profileFlow,
         repo.trackerFlow
     ) { profile, tracker ->
-        val refDate = if (tracker.hasActivePass) LocalDate.now() else LocalDate.parse(profile.planStartDate)
-        val result = UniversalMetroPlanner.calculate(profile, tracker, refDate)
+        val result = UniversalMetroPlanner.calculate(profile, tracker, LocalDateTime.now())
         AppUiState(
             isLoading = false,
             profile = profile,

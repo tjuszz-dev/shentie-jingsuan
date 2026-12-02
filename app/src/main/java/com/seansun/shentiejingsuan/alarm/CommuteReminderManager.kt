@@ -56,7 +56,7 @@ object CommuteReminderManager {
         }
 
         val now = LocalDateTime.now()
-        val result = UniversalMetroPlanner.calculate(profile, tracker, now.toLocalDate())
+        val result = UniversalMetroPlanner.calculate(profile, tracker, now)
         val nextTrip = result.trips.firstOrNull {
             LocalDateTime.of(it.date, it.time).isAfter(now.plusSeconds(10))
         } ?: return
