@@ -105,6 +105,17 @@ Page({
     });
   },
 
+  onOpenMetroMiniProgram() {
+    wx.navigateToMiniProgram({
+      appId: 'wxd473eed19a07a13c',
+      envVersion: 'release',
+      fail: err => {
+        if (err && err.errMsg && err.errMsg.indexOf('cancel') >= 0) return;
+        wx.showToast({ title: '请直接搜「上海地铁Metro大都会乘车码」', icon: 'none' });
+      }
+    });
+  },
+
   onExtraPassSwipe() {
     const tracker = app.getTracker();
     if (!tracker.hasActivePass || !tracker.activePass) {

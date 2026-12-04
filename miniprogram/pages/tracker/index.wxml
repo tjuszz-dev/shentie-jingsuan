@@ -20,8 +20,13 @@
         <view wx:else>🔵 刷【普通单人码】（¥{{nextTrip.fare}}）</view>
       </view>
 
-      <view wx:if="{{tracker.hasActivePass && nextTrip.payChoice === 'PASS'}}" class="btn-green" style="margin-top: 16rpx;" bindtap="onRideDone">
-        完成本趟（扣 1 次）
+      <view style="display: flex; gap: 14rpx; margin-top: 16rpx;">
+        <view class="btn-primary" style="flex: 1.25; margin-top: 0;" bindtap="onOpenMetroMiniProgram">
+          ⚡ 大都会小程序亮码
+        </view>
+        <view wx:if="{{tracker.hasActivePass && nextTrip.payChoice === 'PASS'}}" class="btn-green" style="flex: 1; margin-top: 0;" bindtap="onRideDone">
+          已乘车(-1次)
+        </view>
       </view>
     </view>
 
