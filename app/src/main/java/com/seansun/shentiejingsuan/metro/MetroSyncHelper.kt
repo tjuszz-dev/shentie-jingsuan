@@ -45,11 +45,19 @@ object MetroQuickLauncher {
         "cn.sptcc.app"
     )
 
-    val METRO_PACKAGES = DADUHUI_PACKAGES + SPTCC_PACKAGES
+    val SUISHENXING_PACKAGES = listOf(
+        "cn.shmaas.maas"
+    )
+
+    val METRO_PACKAGES = DADUHUI_PACKAGES + SPTCC_PACKAGES + SUISHENXING_PACKAGES
 
     fun resolveLaunchIntent(context: Context, channel: PassChannel = PassChannel.METRO_DADUHUI): Intent? {
         val pm = context.packageManager
-        val primaryList = if (channel == PassChannel.SH_TRANSIT_CARD) SPTCC_PACKAGES else DADUHUI_PACKAGES
+        val primaryList = when (channel) {
+            PassChannel.SH_TRANSIT_CARD -> SPTCC_PACKAGES
+            PassChannel.SUISHENXING -> SUISHENXING_PACKAGES
+            else -> DADUHUI_PACKAGES
+        }
         for (pkg in primaryList) {
             val launch = pm.getLaunchIntentForPackage(pkg)
             if (launch != null) {
@@ -57,7 +65,11 @@ object MetroQuickLauncher {
                 return launch
             }
         }
-        val scheme = if (channel == PassChannel.SH_TRANSIT_CARD) "sptcc://" else "shmetro://"
+        val scheme = when (channel) {
+            PassChannel.SH_TRANSIT_CARD -> "sptcc://"
+            PassChannel.SUISHENXING -> return null
+            else -> "shmetro://"
+        }
         return Intent(Intent.ACTION_VIEW, Uri.parse(scheme)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -74,7 +86,11 @@ object MetroQuickLauncher {
         }
 
         val pm = context.packageManager
-        val targetPkgs = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) SPTCC_PACKAGES else DADUHUI_PACKAGES
+        val targetPkgs = when (profile.passChannel) {
+            PassChannel.SH_TRANSIT_CARD -> SPTCC_PACKAGES
+            PassChannel.SUISHENXING -> SUISHENXING_PACKAGES
+            else -> DADUHUI_PACKAGES
+        }
         for (pkg in targetPkgs) {
             val launch = pm.getLaunchIntentForPackage(pkg)
             if (launch != null) {
@@ -82,13 +98,23 @@ object MetroQuickLauncher {
                 if (runCatching { context.startActivity(launch) }.isSuccess) return
             }
         }
-        val schemeUri = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "sptcc://" else "shmetro://"
-        val scheme = Intent(Intent.ACTION_VIEW, Uri.parse(schemeUri)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val schemeUri = when (profile.passChannel) {
+            PassChannel.SH_TRANSIT_CARD -> "sptcc://"
+            PassChannel.SUISHENXING -> null
+            else -> "shmetro://"
         }
-        if (runCatching { context.startActivity(scheme) }.isSuccess) return
+        if (schemeUri != null) {
+            val scheme = Intent(Intent.ACTION_VIEW, Uri.parse(schemeUri)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (runCatching { context.startActivity(scheme) }.isSuccess) return
+        }
 
-        val appLabel = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "上海交通卡" else "Metro 大都会"
+        val appLabel = when (profile.passChannel) {
+            PassChannel.SH_TRANSIT_CARD -> "上海交通卡"
+            PassChannel.SUISHENXING -> "随申行"
+            else -> "Metro 大都会"
+        }
         Toast.makeText(context, "未检测到已安装「$appLabel」App", Toast.LENGTH_SHORT).show()
     }
 
@@ -293,7 +319,8 @@ class MetroExitNotificationService : NotificationListenerService() {
         if (combined.isBlank()) return
 
         val isMetroPkg = pkg in MetroQuickLauncher.METRO_PACKAGES
-        val mentionsMetro = combined.contains("大都会") || combined.contains("上海地铁") || combined.contains("申通地铁")
+        val mentionsMetro = combined.contains("大都会") || combined.contains("上海地铁") ||
+            combined.contains("申通地铁") || combined.contains("随申行") || combined.contains("上海交通卡")
         if (!isMetroPkg && !mentionsMetro) return
 
         val parsed = MetroNotificationParser.parse(combined)

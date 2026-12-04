@@ -16,6 +16,7 @@
         <package android:name="com.jiuyu.sptcc" />
         <package android:name="com.sptcc.cht" />
         <package android:name="cn.sptcc.app" />
+        <package android:name="cn.shmaas.maas" />
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="shmetro" />

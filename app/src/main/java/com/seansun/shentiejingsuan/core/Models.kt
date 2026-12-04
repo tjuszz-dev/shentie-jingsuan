@@ -33,6 +33,12 @@ enum class PassChannel(val label: String, val passBadge: String, val qrBadge: St
         qrBadge = "上海交通卡·普通乘车码",
         switchTip = "进站前在上海交通卡 App 内确认当前已切换到「计次票码」或「普通乘车码」"
     ),
+    SUISHENXING(
+        label = "随申行 App（同App切码）",
+        passBadge = "随申行·计次票码",
+        qrBadge = "随申行·一码通行普通码",
+        switchTip = "进站前在随申行 App 内确认当前已切换到「计次票码」或「普通乘车码」"
+    ),
     UNIONPAY_NFC(
         label = "银联手机Pay NFC + 大都会普通码",
         passBadge = "银联手机Pay (NFC刷卡)",

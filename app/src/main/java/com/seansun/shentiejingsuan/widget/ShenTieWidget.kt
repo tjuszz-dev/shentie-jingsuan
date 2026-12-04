@@ -101,7 +101,11 @@ object ShenTieWidgetUpdater {
                 statusPill = daysLeftPill,
                 ringBitmap = ringBmp,
                 isPass = isPass,
-                launchBtnText = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "打开交通卡" else "打开大都会"
+                launchBtnText = when (profile.passChannel) {
+                    PassChannel.SH_TRANSIT_CARD -> "打开交通卡"
+                    PassChannel.SUISHENXING -> "打开随申行"
+                    else -> "打开大都会"
+                }
             )
             smallIds.forEach { id -> mgr.updateAppWidget(id, rv) }
         }

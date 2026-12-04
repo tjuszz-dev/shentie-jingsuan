@@ -73,6 +73,7 @@ object ShenTieLiveIslandManager {
 
         val appShort = when (profile.passChannel) {
             PassChannel.SH_TRANSIT_CARD -> "上海交通卡"
+            PassChannel.SUISHENXING -> "随申行"
             PassChannel.UNIONPAY_NFC -> "NFC/大都会"
             PassChannel.METRO_DADUHUI -> "大都会"
         }

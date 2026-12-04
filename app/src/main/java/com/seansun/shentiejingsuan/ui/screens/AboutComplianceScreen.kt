@@ -174,13 +174,13 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                     Text("默认亮码 App 切换（仅拉起所选应用）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
-                            selected = profile.passChannel != PassChannel.SH_TRANSIT_CARD,
+                            selected = profile.passChannel == PassChannel.METRO_DADUHUI || profile.passChannel == PassChannel.UNIONPAY_NFC,
                             onClick = {
                                 viewModel.updateProfile("默认亮码已切换为 Metro 大都会") {
                                     it.copy(passChannel = PassChannel.METRO_DADUHUI)
                                 }
                             },
-                            label = { Text("Metro 大都会") }
+                            label = { Text("大都会", fontSize = 12.sp) }
                         )
                         FilterChip(
                             selected = profile.passChannel == PassChannel.SH_TRANSIT_CARD,
@@ -189,7 +189,16 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                                     it.copy(passChannel = PassChannel.SH_TRANSIT_CARD)
                                 }
                             },
-                            label = { Text("上海交通卡") }
+                            label = { Text("上海交通卡", fontSize = 12.sp) }
+                        )
+                        FilterChip(
+                            selected = profile.passChannel == PassChannel.SUISHENXING,
+                            onClick = {
+                                viewModel.updateProfile("默认亮码已切换为随申行") {
+                                    it.copy(passChannel = PassChannel.SUISHENXING)
+                                }
+                            },
+                            label = { Text("随申行", fontSize = 12.sp) }
                         )
                     }
 
