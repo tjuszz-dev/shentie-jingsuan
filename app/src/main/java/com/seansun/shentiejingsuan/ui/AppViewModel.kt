@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.seansun.shentiejingsuan.alarm.CommuteReminderManager
+import com.seansun.shentiejingsuan.alarm.ShenTieLiveIslandManager
 import com.seansun.shentiejingsuan.core.CommuteProfile
 import com.seansun.shentiejingsuan.core.DayWorkOverride
 import com.seansun.shentiejingsuan.core.PlanComparisonResult
@@ -61,6 +62,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             val (prof, trk) = repo.snapshot()
             if (prof.privacyAccepted) {
                 CommuteReminderManager.scheduleOrCancel(appContext, prof, trk)
+                ShenTieLiveIslandManager.sync(appContext, prof, trk)
                 ShenTieWidgetUpdater.updateAll(appContext)
             }
             if (msg != null) _toast.value = msg

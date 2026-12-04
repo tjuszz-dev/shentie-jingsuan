@@ -14,6 +14,7 @@ import android.service.notification.StatusBarNotification
 import android.widget.Toast
 import com.seansun.shentiejingsuan.alarm.CommuteReminderManager
 import com.seansun.shentiejingsuan.core.CommuteProfile
+import com.seansun.shentiejingsuan.core.PassChannel
 import com.seansun.shentiejingsuan.core.PayChoice
 import com.seansun.shentiejingsuan.core.PlannedTrip
 import com.seansun.shentiejingsuan.core.UniversalMetroPlanner
@@ -30,11 +31,37 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 object MetroQuickLauncher {
-    val METRO_PACKAGES = listOf(
+    val DADUHUI_PACKAGES = listOf(
+        "com.app.shanghai.metro",
         "com.shmetro",
         "cn.shmetro.metro",
         "com.leting.metro"
     )
+
+    val SPTCC_PACKAGES = listOf(
+        "com.jiuyu.sptcc.cordova",
+        "com.jiuyu.sptcc",
+        "com.sptcc.cht",
+        "cn.sptcc.app"
+    )
+
+    val METRO_PACKAGES = DADUHUI_PACKAGES + SPTCC_PACKAGES
+
+    fun resolveLaunchIntent(context: Context, channel: PassChannel = PassChannel.METRO_DADUHUI): Intent? {
+        val pm = context.packageManager
+        val primaryList = if (channel == PassChannel.SH_TRANSIT_CARD) SPTCC_PACKAGES else DADUHUI_PACKAGES
+        for (pkg in primaryList) {
+            val launch = pm.getLaunchIntentForPackage(pkg)
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+                return launch
+            }
+        }
+        val scheme = if (channel == PassChannel.SH_TRANSIT_CARD) "sptcc://" else "shmetro://"
+        return Intent(Intent.ACTION_VIEW, Uri.parse(scheme)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
 
     fun launchMetroWithTip(context: Context, profile: CommuteProfile, nextTrip: PlannedTrip?) {
         nextTrip?.let { t ->
@@ -47,19 +74,22 @@ object MetroQuickLauncher {
         }
 
         val pm = context.packageManager
-        for (pkg in METRO_PACKAGES) {
+        val targetPkgs = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) SPTCC_PACKAGES else DADUHUI_PACKAGES
+        for (pkg in targetPkgs) {
             val launch = pm.getLaunchIntentForPackage(pkg)
             if (launch != null) {
                 launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 if (runCatching { context.startActivity(launch) }.isSuccess) return
             }
         }
-        val scheme = Intent(Intent.ACTION_VIEW, Uri.parse("shmetro://")).apply {
+        val schemeUri = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "sptcc://" else "shmetro://"
+        val scheme = Intent(Intent.ACTION_VIEW, Uri.parse(schemeUri)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         if (runCatching { context.startActivity(scheme) }.isSuccess) return
 
-        Toast.makeText(context, "未检测到 Metro 大都会 App", Toast.LENGTH_SHORT).show()
+        val appLabel = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "上海交通卡" else "Metro 大都会"
+        Toast.makeText(context, "未检测到已安装「$appLabel」App", Toast.LENGTH_SHORT).show()
     }
 
     fun isNotifSyncEnabled(context: Context): Boolean {
@@ -332,6 +362,7 @@ class MetroExitNotificationService : NotificationListenerService() {
     private suspend fun refreshWidgetsAndAlarms(repo: StoreRepository) {
         val (prof, trk) = repo.snapshot()
         CommuteReminderManager.scheduleOrCancel(applicationContext, prof, trk)
+        com.seansun.shentiejingsuan.alarm.ShenTieLiveIslandManager.sync(applicationContext, prof, trk)
         ShenTieWidgetUpdater.updateAll(applicationContext)
     }
 }

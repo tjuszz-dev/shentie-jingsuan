@@ -47,25 +47,13 @@ class ShenTieQuickTileService : TileService() {
                     Toast.makeText(applicationContext, tip, Toast.LENGTH_LONG).show()
                 }
 
-                val targetIntent = resolveMetroLaunchIntent()
+                val targetIntent = MetroQuickLauncher.resolveLaunchIntent(applicationContext, profile.passChannel)
                     ?: Intent(applicationContext, MainActivity::class.java).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
                     }
                 launchAndCollapseCompat(targetIntent)
             }
         }
-    }
-
-    private fun resolveMetroLaunchIntent(): Intent? {
-        val pm = packageManager
-        for (pkg in MetroQuickLauncher.METRO_PACKAGES) {
-            val launch = pm.getLaunchIntentForPackage(pkg)
-            if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
-                return launch
-            }
-        }
-        return null
     }
 
     @SuppressLint("StartActivityAndCollapseDeprecated")

@@ -27,6 +27,12 @@ enum class PassChannel(val label: String, val passBadge: String, val qrBadge: St
         qrBadge = "大都会·普通乘车码(单人票)",
         switchTip = "进站前在「乘车」页底部核对当前是「计次票码」还是「单人票普通码」"
     ),
+    SH_TRANSIT_CARD(
+        label = "上海交通卡 App（同App切码）",
+        passBadge = "上海交通卡·计次票码",
+        qrBadge = "上海交通卡·普通乘车码",
+        switchTip = "进站前在上海交通卡 App 内确认当前已切换到「计次票码」或「普通乘车码」"
+    ),
     UNIONPAY_NFC(
         label = "银联手机Pay NFC + 大都会普通码",
         passBadge = "银联手机Pay (NFC刷卡)",
@@ -138,6 +144,7 @@ data class CommuteProfile(
     val planEndDate: String = "2027-12-31",
     val sideTrip: SideTripConfig = SideTripConfig(),
     val remindersEnabled: Boolean = false,
+    val liveIslandEnabled: Boolean = false,
     val privacyAccepted: Boolean = false
 )
 

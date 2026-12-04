@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.widget.RemoteViews
 import com.seansun.shentiejingsuan.MainActivity
 import com.seansun.shentiejingsuan.R
+import com.seansun.shentiejingsuan.core.PassChannel
 import com.seansun.shentiejingsuan.core.PayChoice
 import com.seansun.shentiejingsuan.core.UniversalMetroPlanner
 import com.seansun.shentiejingsuan.data.StoreRepository
@@ -99,7 +100,8 @@ object ShenTieWidgetUpdater {
                 modeMain = modeMain,
                 statusPill = daysLeftPill,
                 ringBitmap = ringBmp,
-                isPass = isPass
+                isPass = isPass,
+                launchBtnText = if (profile.passChannel == PassChannel.SH_TRANSIT_CARD) "打开交通卡" else "打开大都会"
             )
             smallIds.forEach { id -> mgr.updateAppWidget(id, rv) }
         }
@@ -170,7 +172,8 @@ object ShenTieWidgetUpdater {
         modeMain: String,
         statusPill: String,
         ringBitmap: Bitmap,
-        isPass: Boolean
+        isPass: Boolean,
+        launchBtnText: String
     ): RemoteViews {
         val rv = RemoteViews(context.packageName, R.layout.widget_small_shentie)
         rv.setInt(
@@ -182,6 +185,7 @@ object ShenTieWidgetUpdater {
         rv.setTextViewText(R.id.small_status_pill, statusPill)
         rv.setTextViewText(R.id.small_route_text, shortRoute)
         rv.setTextViewText(R.id.small_mode_text, modeMain)
+        rv.setTextViewText(R.id.small_hotspot_metro, launchBtnText)
 
         val openAppPi = PendingIntent.getActivity(
             context,

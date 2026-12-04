@@ -23,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.seansun.shentiejingsuan.BuildConfig
+import com.seansun.shentiejingsuan.core.PassChannel
 import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
 import com.seansun.shentiejingsuan.metro.WidgetPinHelper
 import com.seansun.shentiejingsuan.ui.AppUiState
@@ -169,6 +171,57 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                     ) { Text("保存通勤提醒时间") }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("默认亮码 App 切换（仅拉起所选应用）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = profile.passChannel != PassChannel.SH_TRANSIT_CARD,
+                            onClick = {
+                                viewModel.updateProfile("默认亮码已切换为 Metro 大都会") {
+                                    it.copy(passChannel = PassChannel.METRO_DADUHUI)
+                                }
+                            },
+                            label = { Text("Metro 大都会") }
+                        )
+                        FilterChip(
+                            selected = profile.passChannel == PassChannel.SH_TRANSIT_CARD,
+                            onClick = {
+                                viewModel.updateProfile("默认亮码已切换为上海交通卡") {
+                                    it.copy(passChannel = PassChannel.SH_TRANSIT_CARD)
+                                }
+                            },
+                            label = { Text("上海交通卡") }
+                        )
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("灵动岛 / 实时刷码胶囊", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Text("在状态栏/超级岛/锁屏常驻显示「计次票·余XX / 普通码·¥X」，点一下直达亮码（零无障碍、零悬浮窗）", fontSize = 12.sp, color = Color(0xFF64748B))
+                        }
+                        Switch(
+                            checked = profile.liveIslandEnabled,
+                            onCheckedChange = { want ->
+                                if (!want) {
+                                    viewModel.updateProfile("已关闭实时刷码胶囊") { it.copy(liveIslandEnabled = false) }
+                                } else {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                                    ) {
+                                        notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    } else {
+                                        viewModel.updateProfile("已开启灵动岛 / 实时刷码胶囊") { it.copy(liveIslandEnabled = true) }
+                                    }
+                                }
+                            }
+                        )
+                    }
+
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
                     Text("自动跟票进阶（可选开启）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     Text(
                         text = "开启通知读取权限后，当收到 Metro 大都会进出站通知时会自动记录进站半程（0.5次）、出站扣次、校准剩余次数或记账普通码（不联网、不读取其他软件通知）：",
@@ -193,16 +246,21 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    Text("桌面小组件一键添加（零拉伸原生版）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("桌面小组件与负一屏添加", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        text = "提示：下方按钮会直接钉到【主桌面】；若要放到小米【负一屏】，请右滑进负一屏 → 点右上角「+」→ 滑到最底部点「支持安卓小部件」→ 选择「申铁精算」即可。",
+                        fontSize = 12.sp,
+                        color = Color(0xFF64748B)
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalButton(
                             onClick = { WidgetPinHelper.requestPinSmallWidget(context) },
                             modifier = Modifier.weight(1f)
-                        ) { Text("添加 2×2 进度环", fontSize = 12.sp) }
+                        ) { Text("主桌面 2×2 环", fontSize = 12.sp) }
                         FilledTonalButton(
                             onClick = { WidgetPinHelper.requestPinWideWidget(context) },
                             modifier = Modifier.weight(1f)
-                        ) { Text("添加 4×2 宽卡片", fontSize = 12.sp) }
+                        ) { Text("主桌面 4×2 卡", fontSize = 12.sp) }
                     }
                     OutlinedButton(
                         onClick = { WidgetPinHelper.openXiaomiPermissionEditor(context) },
