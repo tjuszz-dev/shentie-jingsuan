@@ -429,6 +429,42 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
             }
         }
 
+        // 3.5 已自动导入的大都会真实乘车行程账单
+        if (tracker.importedTrips.isNotEmpty()) {
+            val passCnt = tracker.importedTrips.count { it.isPass }
+            val normalSum = tracker.importedTrips.filter { !it.isPass }.sumOf { it.fareYuan }
+            item {
+                Text(
+                    text = "已同步真实乘车记录（共 ${tracker.importedTrips.size} 趟 · 次票 ${passCnt} 趟 / 普通码 ¥${normalSum}）",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = Color(0xFF0F766E)
+                )
+            }
+            items(tracker.importedTrips.take(10)) { trip ->
+                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("${trip.fromStation} → ${trip.toStation}", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("${trip.date}  ${trip.entryTime.take(5)}-${trip.exitTime.take(5)}", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                        Text(
+                            text = if (trip.isPass) "计次票 (原¥${trip.fareYuan})" else "单人票 ¥${trip.fareYuan}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (trip.isPass) Color(0xFF065F46) else Color(0xFF1D4ED8)
+                        )
+                    }
+                }
+            }
+        }
+
         // 4. 纠偏与变动记录
         if (tracker.logs.isNotEmpty()) {
             item {

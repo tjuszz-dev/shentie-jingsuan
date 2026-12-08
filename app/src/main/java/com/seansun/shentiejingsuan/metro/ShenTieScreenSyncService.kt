@@ -67,6 +67,76 @@ class ShenTieScreenSyncService : AccessibilityService() {
         val GATE_EXIT_REGEX = Regex("""(?:成功出站|出站成功|已出站)\s*[-—–:：]?\s*([^\s\d，。！!|]{1,12})?""")
 
         private val PROMO_PRICE_NOISE_REGEX = Regex("""(?:35|45|60|90)\s*次\s*\d{2,3}\s*元""")
+        private val HISTORY_TS_REGEX = Regex("""(202\d-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})""")
+        private val ALL_SH_STATIONS: Set<String> by lazy {
+            com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork.allStations.toSet()
+        }
+
+        /**
+         * 判断当前页面是否为「我的行程」等历史记录列表页（绝不能误判为亮码页而触发拿错码告警！）
+         */
+        fun isTripHistoryPage(joined: String): Boolean {
+            if (joined.contains("对准闸机扫描口")) return false
+            val tsCount = HISTORY_TS_REGEX.findAll(joined).count()
+            if (tsCount >= 2) return true
+            if (tsCount >= 1 && (joined.contains("卡券包") || joined.contains("去乘车") || joined.contains("我的行程"))) return true
+            return false
+        }
+
+        private fun matchKnownStation(raw: String): String? {
+            val t = raw.trim()
+            if (t in ALL_SH_STATIONS) return t
+            val noSuffix = t.removeSuffix("站")
+            if (noSuffix in ALL_SH_STATIONS) return noSuffix
+            return null
+        }
+
+        /**
+         * 自动读取大都会「我的行程」列表页文本，解析所有可见进出站历史记录（站点 + 时间 + 计次票/单人票）
+         */
+        fun extractHistoryGateRecords(texts: List<String>): List<com.seansun.shentiejingsuan.core.ImportedGateRecord> {
+            val tsIndices = texts.indices.filter { HISTORY_TS_REGEX.containsMatchIn(texts[it]) }
+            if (tsIndices.isEmpty()) return emptyList()
+
+            val results = ArrayList<com.seansun.shentiejingsuan.core.ImportedGateRecord>()
+            for (k in tsIndices.indices) {
+                val idx = tsIndices[k]
+                val ts = HISTORY_TS_REGEX.find(texts[idx])?.groupValues?.get(1) ?: continue
+                val prevTsIdx = if (k > 0) tsIndices[k - 1] else -1
+                val nextTsIdx = if (k + 1 < tsIndices.size) tsIndices[k + 1] else texts.size
+                val low = maxOf(prevTsIdx + 1, idx - 4)
+                val high = minOf(nextTsIdx - 1, idx + 3)
+
+                var station: String? = null
+                var isPass: Boolean? = null
+                val order = (idx - 1 downTo low).toList() + (idx + 1..high).toList()
+                for (j in order) {
+                    val token = texts[j].trim()
+                    if (station == null) station = matchKnownStation(token)
+                    if (isPass == null) {
+                        when {
+                            token == "计次票" || token.contains("轨道交通计次票") -> isPass = true
+                            token == "单人票" || token.contains("公共交通乘车码") -> isPass = false
+                        }
+                    }
+                    if (station != null && isPass != null) break
+                }
+                if (station != null && isPass == null) {
+                    val hasCardNo = order.any { texts[it].trim().matches(Regex("""\d{16,22}""")) }
+                    if (hasCardNo) isPass = true
+                }
+                if (station != null && isPass != null) {
+                    results.add(
+                        com.seansun.shentiejingsuan.core.ImportedGateRecord(
+                            timestamp = ts,
+                            station = station,
+                            isPass = isPass
+                        )
+                    )
+                }
+            }
+            return results.distinctBy { "${it.timestamp}|${it.station}" }
+        }
 
         val QR_PASS_REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|还剩|余次)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次""")
         private val QR_PASS_REM_OPTIONAL_UNIT_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|余次)\s*[:：]?\s*(\d{1,2}(?:\.5)?)(?!\s*[天日年月元%])""")
@@ -177,6 +247,7 @@ class ShenTieScreenSyncService : AccessibilityService() {
          * @return true = 普通单人码/公共交通乘车码, false = 轨道交通计次票码, null = 非亮码页
          */
         fun detectQrPageTicketType(joined: String): Boolean? {
+            if (isTripHistoryPage(joined)) return null
             val isGateResult = joined.contains("成功进站") || joined.contains("进站成功") ||
                 joined.contains("成功出站") || joined.contains("出站成功")
             if (isGateResult) return null
@@ -268,6 +339,21 @@ class ShenTieScreenSyncService : AccessibilityService() {
             val repo = StoreRepository(applicationContext)
             val (prof, trk) = repo.snapshot()
             if (!prof.privacyAccepted) return@launch
+
+            // 0. 「我的行程」历史页自动导入真实乘车记录，并避免误判亮码页触发拿错码告警
+            if (isTripHistoryPage(joined)) {
+                val recs = extractHistoryGateRecords(texts)
+                if (recs.isNotEmpty()) {
+                    val added = repo.mergeImportedGateRecords(recs, prof.fareCommute)
+                    if (added > 0) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(applicationContext, "✅ 已自动导入 $added 趟真实乘车记录", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                hud.hideImmediate(resetDismiss = false)
+                return@launch
+            }
 
             val qrType = detectQrPageTicketType(joined)
             val showingNormalQr = (qrType == true)

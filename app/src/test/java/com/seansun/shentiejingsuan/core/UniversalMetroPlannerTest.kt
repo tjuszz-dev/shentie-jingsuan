@@ -258,5 +258,30 @@ class UniversalMetroPlannerTest {
         assertNull(snap5.remainingHalfRides)
         assertNull(snap5.expiryDate)
         assertEquals(true, com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(normalTexts.joinToString("  ")))
+
+        // 3. 大都会「我的行程」历史页自动解析与两两配对（且绝不误判为单人票亮码页）
+        val historyTexts = listOf(
+            "白银路", "计次票", "2026-12-08 18:55:50", "50098000000000073338",
+            "真如", "计次票", "2026-12-08 18:18:44", "50098000000000073338",
+            "真如", "单人票", "2026-12-08 17:34:24", "卡券包", "去乘车",
+            "陕西南路", "单人票", "2026-12-08 17:07:34",
+            "陕西南路", "计次票", "2026-12-08 08:21:22", "50098000000000073338",
+            "白银路", "计次票", "2026-12-08 07:18:16", "50098000000000073338"
+        )
+        val histJoined = historyTexts.joinToString("  ")
+        assertTrue(com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.isTripHistoryPage(histJoined))
+        assertNull(com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(histJoined))
+        val recs = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractHistoryGateRecords(historyTexts)
+        assertEquals(6, recs.size)
+        val trips = com.seansun.shentiejingsuan.data.StoreRepository.pairGateRecordsToTrips(recs)
+        assertEquals(3, trips.size)
+        assertEquals("真如", trips[0].fromStation)
+        assertEquals("白银路", trips[0].toStation)
+        assertTrue(trips[0].isPass)
+        assertEquals(7, trips[0].fareYuan)
+        assertEquals("陕西南路", trips[1].fromStation)
+        assertEquals("真如", trips[1].toStation)
+        assertFalse(trips[1].isPass)
+        assertEquals(4, trips[1].fareYuan)
     }
 }

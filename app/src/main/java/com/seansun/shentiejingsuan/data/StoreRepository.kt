@@ -260,6 +260,76 @@ class StoreRepository(private val appContext: Context) {
             )
         }
     }
+
+    suspend fun mergeImportedGateRecords(
+        newRecords: List<com.seansun.shentiejingsuan.core.ImportedGateRecord>,
+        defaultFare: Int = 5
+    ): Int {
+        if (newRecords.isEmpty()) return 0
+        var addedTrips = 0
+        updateTracker { st ->
+            val mergedRecords = (st.importedGateRecords + newRecords)
+                .distinctBy { "${it.timestamp}|${it.station}" }
+                .sortedByDescending { it.timestamp }
+                .take(400)
+            val newTrips = pairGateRecordsToTrips(mergedRecords, defaultFare)
+            addedTrips = (newTrips.size - st.importedTrips.size).coerceAtLeast(0)
+            if (addedTrips > 0 || mergedRecords.size != st.importedGateRecords.size) {
+                st.copy(
+                    importedGateRecords = mergedRecords,
+                    importedTrips = newTrips,
+                    lastMetroSyncSummary = if (addedTrips > 0) "${stamp()} 自动导入 $addedTrips 趟历史行程" else st.lastMetroSyncSummary,
+                    logs = if (addedTrips > 0) addLog(st.logs, "导入大都会历史行程 +$addedTrips 趟", "累计已同步 ${newTrips.size} 趟真实乘车记录") else st.logs
+                )
+            } else st
+        }
+        return addedTrips
+    }
+
+    companion object {
+        fun pairGateRecordsToTrips(
+            records: List<com.seansun.shentiejingsuan.core.ImportedGateRecord>,
+            defaultFare: Int = 5
+        ): List<com.seansun.shentiejingsuan.core.ImportedMetroTrip> {
+            val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+            val sorted = records
+                .distinctBy { "${it.timestamp}|${it.station}" }
+                .sortedBy { it.timestamp }
+            val trips = ArrayList<com.seansun.shentiejingsuan.core.ImportedMetroTrip>()
+            var i = 0
+            while (i < sorted.size) {
+                if (i + 1 < sorted.size) {
+                    val a = sorted[i]
+                    val b = sorted[i + 1]
+                    val t1 = runCatching { java.time.LocalDateTime.parse(a.timestamp, fmt) }.getOrNull()
+                    val t2 = runCatching { java.time.LocalDateTime.parse(b.timestamp, fmt) }.getOrNull()
+                    val diffMin = if (t1 != null && t2 != null) {
+                        java.time.Duration.between(t1, t2).toMinutes()
+                    } else -1L
+                    if (a.isPass == b.isPass && diffMin in 1L..210L && a.station != b.station) {
+                        val fare = runCatching {
+                            com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork.estimateFare(a.station, b.station).fareYuan
+                        }.getOrDefault(defaultFare)
+                        trips.add(
+                            com.seansun.shentiejingsuan.core.ImportedMetroTrip(
+                                date = a.timestamp.take(10),
+                                entryTime = a.timestamp.takeLast(8),
+                                exitTime = b.timestamp.takeLast(8),
+                                fromStation = a.station,
+                                toStation = b.station,
+                                isPass = a.isPass,
+                                fareYuan = fare
+                            )
+                        )
+                        i += 2
+                        continue
+                    }
+                }
+                i += 1
+            }
+            return trips.sortedByDescending { "${it.date} ${it.exitTime}" }
+        }
+    }
 }
 
 object IcsShareHelper {

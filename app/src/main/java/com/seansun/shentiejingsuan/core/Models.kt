@@ -217,6 +217,24 @@ data class AdjustmentLog(
 )
 
 @Serializable
+data class ImportedGateRecord(
+    val timestamp: String,
+    val station: String,
+    val isPass: Boolean
+)
+
+@Serializable
+data class ImportedMetroTrip(
+    val date: String,
+    val entryTime: String,
+    val exitTime: String,
+    val fromStation: String,
+    val toStation: String,
+    val isPass: Boolean,
+    val fareYuan: Int
+)
+
+@Serializable
 data class TempTripOverride(
     val date: String,
     val fromStation: String,
@@ -234,6 +252,8 @@ data class UserTrackerState(
     val capturedMetroNotifications: List<AdjustmentLog> = emptyList(),
     val dayWorkOverrides: Map<String, DayWorkOverride> = emptyMap(),
     val tempTripOverride: TempTripOverride? = null,
+    val importedGateRecords: List<ImportedGateRecord> = emptyList(),
+    val importedTrips: List<ImportedMetroTrip> = emptyList(),
     val logs: List<AdjustmentLog> = emptyList()
 )
 
