@@ -333,11 +333,25 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { showCalibrateDialog = true }, modifier = Modifier.weight(1f)) {
-                                Text("对齐App余次/到期日", fontSize = 12.sp)
+                                Text("手动对齐余次", fontSize = 12.sp)
                             }
-                            FilledTonalButton(onClick = { showBuyNewDialog = true }, modifier = Modifier.weight(1f)) {
-                                Text("用完换购新票", fontSize = 12.sp)
+                            FilledTonalButton(
+                                onClick = {
+                                    if (!com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.isEnabled(context)) {
+                                        viewModel.showToast("请先开启「无障碍读屏防错码」，即可一键自动同步余次")
+                                        com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.openAccessibilitySettings(context)
+                                    } else {
+                                        MetroQuickLauncher.beginActiveSyncWindow()
+                                        MetroQuickLauncher.launchMetroWithTip(context, profile, nextTrip)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("🔄 一键同步余次", fontSize = 12.sp)
                             }
+                        }
+                        FilledTonalButton(onClick = { showBuyNewDialog = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("用完换购新计次票", fontSize = 12.sp)
                         }
                     }
                 }

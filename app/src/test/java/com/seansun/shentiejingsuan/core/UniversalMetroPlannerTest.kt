@@ -227,15 +227,36 @@ class UniversalMetroPlannerTest {
         assertEquals("陈翔公路", mChenxiang.station)
         assertTrue(mChenxiang.distanceMeters < 60)
 
-        // 2. 无障碍读屏精准区分单人票（含横幅干扰）vs 计次票
-        val normalRes = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(
-            "单人票 11月26日开售轨道交通计次票 无感换乘 默认支付方式 计次票"
+        // 2. 无障碍读屏全格式解析与票种识别（大都会合并/拆分/背景单人票泄漏 + 上海交通卡 + 随申行 + 纯单人票横幅隔离）
+        val daduhuiPass = listOf(
+            "运营公告", "轨道交通计次票", "35次190元", "45次210元", "60次270元", "90次390元",
+            "单人票", "轨道交通计次票", "剩余:41次", "到期时间：2026-12-31", "更换车票"
         )
-        assertEquals(true, normalRes)
+        val snap1 = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractPassSnapshot(daduhuiPass)
+        assertEquals(82, snap1.remainingHalfRides)
+        assertEquals(LocalDate.of(2026, 12, 31), snap1.expiryDate)
+        assertEquals(false, com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(daduhuiPass.joinToString("  ")))
 
-        val passRes = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(
-            "轨道交通计次票 剩余:41次 到期时间：2026-12-31"
-        )
-        assertEquals(false, passRes)
+        val splitTexts = listOf("轨道交通计次票", "剩余:", "38", "次", "到期时间：", "2026-12-31")
+        val snap2 = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractPassSnapshot(splitTexts)
+        assertEquals(76, snap2.remainingHalfRides)
+        assertEquals(LocalDate.of(2026, 12, 31), snap2.expiryDate)
+
+        val sptccTexts = listOf("上海交通卡", "轨道交通计次票", "剩余次数", "52", "有效期：2026-12-01 至 2026-12-31")
+        val snap3 = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractPassSnapshot(sptccTexts)
+        assertEquals(104, snap3.remainingHalfRides)
+        assertEquals(LocalDate.of(2026, 12, 31), snap3.expiryDate)
+
+        val maasTexts = listOf("随申行", "轨道交通计次票", "29/60次", "2027-01-15到期")
+        val snap4 = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractPassSnapshot(maasTexts)
+        assertEquals(58, snap4.remainingHalfRides)
+        assertEquals(60, snap4.tierRides)
+        assertEquals(LocalDate.of(2027, 1, 15), snap4.expiryDate)
+
+        val normalTexts = listOf("11月26日开售轨道交通计次票", "35次190元", "单人票", "无感换乘", "默认支付方式", "计次票")
+        val snap5 = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.extractPassSnapshot(normalTexts)
+        assertNull(snap5.remainingHalfRides)
+        assertNull(snap5.expiryDate)
+        assertEquals(true, com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(normalTexts.joinToString("  ")))
     }
 }

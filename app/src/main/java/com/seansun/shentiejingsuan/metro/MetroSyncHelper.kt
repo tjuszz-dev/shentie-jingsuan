@@ -51,6 +51,26 @@ object MetroQuickLauncher {
 
     val METRO_PACKAGES = DADUHUI_PACKAGES + SPTCC_PACKAGES + SUISHENXING_PACKAGES
 
+    @Volatile
+    private var activeSyncWindowUntilMs: Long = 0L
+
+    @Volatile
+    var syncSessionHintShown: Boolean = false
+
+    fun beginActiveSyncWindow(durationMs: Long = 120_000L) {
+        activeSyncWindowUntilMs = System.currentTimeMillis() + durationMs
+        syncSessionHintShown = false
+    }
+
+    fun isInActiveSyncWindow(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return nowMs <= activeSyncWindowUntilMs
+    }
+
+    fun clearActiveSyncWindow() {
+        activeSyncWindowUntilMs = 0L
+        syncSessionHintShown = false
+    }
+
     fun resolveLaunchIntent(context: Context, channel: PassChannel = PassChannel.METRO_DADUHUI): Intent? {
         val pm = context.packageManager
         val primaryList = when (channel) {

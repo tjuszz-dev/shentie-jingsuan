@@ -14,12 +14,14 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.seansun.shentiejingsuan.MainActivity
 import com.seansun.shentiejingsuan.R
 import com.seansun.shentiejingsuan.alarm.CommuteReminderManager
 import com.seansun.shentiejingsuan.alarm.ShenTieLiveIslandManager
 import com.seansun.shentiejingsuan.core.PayChoice
+import com.seansun.shentiejingsuan.core.SHANGHAI_PASS_TIERS
 import com.seansun.shentiejingsuan.core.UniversalMetroPlanner
 import com.seansun.shentiejingsuan.data.StoreRepository
 import com.seansun.shentiejingsuan.widget.ShenTieWidgetUpdater
@@ -27,17 +29,23 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlin.math.roundToInt
+
+data class ParsedPassSnapshot(
+    val remainingHalfRides: Int? = null,
+    val expiryDate: LocalDate? = null,
+    val tierRides: Int? = null
+)
 
 /**
- * 大都会 / 上海交通卡 / 随申行 无障碍实时读屏引擎 + 顶置同屏领航胶囊：
- * 1) 精准区分【单人票亮码页】（单人票 / 默认支付方式 / 无感换乘）与【计次票亮码页】（剩余:XX次 + 到期时间：YYYY-MM-DD），
- *    彻底免疫「11月26日开售轨道交通计次票」横幅与底部图标干扰；
- * 2) 打开亮码页时顶部贴合显示领航胶囊：对码亮翠绿，拿错码瞬间变红高亮 + 震动警告；
- * 3) 自动识别「成功进站-XX / 成功出站-XX」自动记录 0.5 在途与出站完结；
- * 4) 刚进站刷错码时立即强震动 + 顶部通知提示去站厅「服务中心人工窗口」取消进站（0 损失）；
- * 5) 非在途看计次票页时自动校准真实剩余次数与到期日。
+ * 大都会 / 上海交通卡 / 随申行 无障碍实时读屏引擎 + 顶置同屏领航胶囊（v1.6.1 三家全格式精准适配版）：
+ * 1) 精准区分【轨道交通计次票页】与【单人票/普通乘车码页】，彻底免疫后台 ViewPager 泄漏「单人票」及顶部「35次190元」公告横幅干扰；
+ * 2) 兼容大都会合并/拆分节点、上海交通卡日期区间、随申行「29/60次」斜杠格式，一键自动同步真实余次、档位与到期日；
+ * 3) 打开亮码页时顶部贴合显示领航胶囊：对码亮翠绿，拿错码瞬间变红高亮 + 震动警告；
+ * 4) 自动识别「成功进站-XX / 成功出站-XX」自动记录 0.5 在途与出站完结；刚进站刷错码立即强提醒去站厅「服务中心人工窗口」取消进站。
  */
 class ShenTieScreenSyncService : AccessibilityService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -55,28 +63,144 @@ class ShenTieScreenSyncService : AccessibilityService() {
         @Volatile
         private var recentQrSeenMs: Long = 0L
 
-        val GATE_ENTRY_REGEX = Regex("""(?:成功进站|进站成功)\s*[-—–:：]?\s*([^\s\d，。！!|]{1,12})?""")
-        val GATE_EXIT_REGEX = Regex("""(?:成功出站|出站成功)\s*[-—–:：]?\s*([^\s\d，。！!|]{1,12})?""")
-        val QR_PASS_REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次""")
+        val GATE_ENTRY_REGEX = Regex("""(?:成功进站|进站成功|已进站)\s*[-—–:：]?\s*([^\s\d，。！!|]{1,12})?""")
+        val GATE_EXIT_REGEX = Regex("""(?:成功出站|出站成功|已出站)\s*[-—–:：]?\s*([^\s\d，。！!|]{1,12})?""")
+
+        private val PROMO_PRICE_NOISE_REGEX = Regex("""(?:35|45|60|90)\s*次\s*\d{2,3}\s*元""")
+
+        val QR_PASS_REM_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|剩余|还剩|余次)\s*[:：]?\s*(\d{1,2}(?:\.5)?)\s*次""")
+        private val QR_PASS_REM_OPTIONAL_UNIT_REGEX = Regex("""(?:剩余乘车次数|剩余可用次数|剩余次数|可用次数|余次)\s*[:：]?\s*(\d{1,2}(?:\.5)?)(?!\s*[天日年月元%])""")
+        private val SLASH_TIER_REGEX = Regex("""(\d{1,2}(?:\.5)?)\s*/\s*(35|45|60|90)\s*次?""")
+
+        private val REM_PATTERNS = listOf(
+            QR_PASS_REM_REGEX,
+            Regex("""(\d{1,2}(?:\.5)?)\s*次\s*(?:剩余|可用)"""),
+            SLASH_TIER_REGEX,
+            QR_PASS_REM_OPTIONAL_UNIT_REGEX,
+            Regex("""(?:剩余|还剩)\s*[:：]\s*(\d{1,2}(?:\.5)?)(?!\s*[天日年月元%])""")
+        )
+        private val LABEL_ONLY_KEYWORDS = setOf("剩余次数", "可用次数", "剩余乘车次数", "剩余可用", "剩余", "还剩", "余次")
+        private val PURE_NUMBER_REGEX = Regex("""^[:：]?\s*(\d{1,2}(?:\.5)?)\s*次?$""")
+        private val EXP_RANGE_PATTERN = Regex("""(?:有效期|使用期限)\s*[:：]?\s*202\d[年./-]\d{1,2}[月./-]\d{1,2}日?\s*[至到~—–-]\s*(202\d)[年./-](\d{1,2})[月./-](\d{1,2})""")
         val EXP_PATTERN = Regex("""(?:到期时间|有效期[至到]?|到期[日]*|截止[至到]?)\s*[:：]?\s*(202\d)[年./-](\d{1,2})[月./-](\d{1,2})""")
+        private val EXP_REVERSE_PATTERN = Regex("""(202\d)[年./-](\d{1,2})[月./-](\d{1,2})日?\s*(?:到期|截止|失效)""")
+        private val PLAIN_DATE_REGEX = Regex("""(202\d)[年./-](\d{1,2})[月./-](\d{1,2})""")
 
         /**
-         * 纯函数：判断亮码页票种（供单元测试直接验证）
-         * @return true = 单人票(普通码), false = 计次票码, null = 非亮码页
+         * 从乘车 App 界面文本列表中精准提取计次票余次、到期日与票面档位（同时兼容 Metro 大都会 / 上海交通卡 / 随申行）
+         */
+        fun extractPassSnapshot(texts: List<String>): ParsedPassSnapshot {
+            val cleanedTexts = texts.map { PROMO_PRICE_NOISE_REGEX.replace(it, " ") }
+            val joined = cleanedTexts.joinToString("  ")
+
+            var detectedHalf: Int? = null
+            var detectedTier: Int? = null
+
+            SLASH_TIER_REGEX.find(joined)?.let { m ->
+                val v = m.groupValues[1].toDoubleOrNull()
+                val tier = m.groupValues[2].toIntOrNull()
+                if (v != null && tier != null && v in 0.0..tier.toDouble()) {
+                    detectedHalf = (v * 2.0).roundToInt()
+                    detectedTier = tier
+                }
+            }
+
+            if (detectedHalf == null) {
+                for (pat in REM_PATTERNS) {
+                    val m = pat.find(joined)
+                    if (m != null) {
+                        val v = m.groupValues[1].toDoubleOrNull()
+                        if (v != null && v in 0.0..90.0) {
+                            detectedHalf = (v * 2.0).roundToInt()
+                            break
+                        }
+                    }
+                }
+            }
+
+            if (detectedHalf == null) {
+                for (i in 0 until cleanedTexts.size - 1) {
+                    val curClean = cleanedTexts[i].replace("：", "").replace(":", "").trim()
+                    if (curClean in LABEL_ONLY_KEYWORDS) {
+                        val nextTrim = cleanedTexts[i + 1].trim()
+                        if (nextTrim.contains("天") || nextTrim.contains("元") || nextTrim.contains("%")) continue
+                        val m = PURE_NUMBER_REGEX.matchEntire(nextTrim)
+                        val v = m?.groupValues?.get(1)?.toDoubleOrNull()
+                        if (v != null && v in 0.0..90.0) {
+                            detectedHalf = (v * 2.0).roundToInt()
+                            break
+                        }
+                    }
+                }
+            }
+
+            var detectedExp: LocalDate? = null
+            val expMatch = EXP_RANGE_PATTERN.find(joined)
+                ?: EXP_PATTERN.find(joined)
+                ?: EXP_REVERSE_PATTERN.find(joined)
+            if (expMatch != null) {
+                val y = expMatch.groupValues[1].toIntOrNull()
+                val mo = expMatch.groupValues[2].toIntOrNull()
+                val da = expMatch.groupValues[3].toIntOrNull()
+                if (y != null && mo != null && da != null) {
+                    detectedExp = runCatching { LocalDate.of(y, mo, da) }.getOrNull()
+                }
+            }
+
+            if (detectedExp == null) {
+                for (i in 0 until cleanedTexts.size - 1) {
+                    val label = cleanedTexts[i]
+                    if (label.contains("到期时间") || label.contains("有效期") || label.contains("到期日")) {
+                        val dm = PLAIN_DATE_REGEX.findAll(cleanedTexts[i + 1]).lastOrNull()
+                        if (dm != null) {
+                            val y = dm.groupValues[1].toIntOrNull()
+                            val mo = dm.groupValues[2].toIntOrNull()
+                            val da = dm.groupValues[3].toIntOrNull()
+                            if (y != null && mo != null && da != null) {
+                                detectedExp = runCatching { LocalDate.of(y, mo, da) }.getOrNull()
+                                if (detectedExp != null) break
+                            }
+                        }
+                    }
+                }
+            }
+
+            return ParsedPassSnapshot(
+                remainingHalfRides = detectedHalf,
+                expiryDate = detectedExp,
+                tierRides = detectedTier
+            )
+        }
+
+        /**
+         * 判断当前亮码页票种：
+         * @return true = 普通单人码/公共交通乘车码, false = 轨道交通计次票码, null = 非亮码页
          */
         fun detectQrPageTicketType(joined: String): Boolean? {
             val isGateResult = joined.contains("成功进站") || joined.contains("进站成功") ||
                 joined.contains("成功出站") || joined.contains("出站成功")
             if (isGateResult) return null
 
-            val isNormalTicketPage = joined.contains("单人票") ||
-                joined.contains("默认支付方式") ||
-                joined.contains("无感换乘")
-            if (isNormalTicketPage) return true
+            val cleaned = PROMO_PRICE_NOISE_REGEX.replace(joined, " ")
 
-            val isPassTicketPage = QR_PASS_REM_REGEX.containsMatchIn(joined) ||
-                joined.contains("到期时间")
+            // 优先匹配计次票激活展码特征，彻底避免 ViewPager 后台缓存「单人票」文字干扰
+            val isPassTicketPage = QR_PASS_REM_REGEX.containsMatchIn(cleaned) ||
+                cleaned.contains("到期时间") ||
+                (cleaned.contains("轨道交通计次票") && (cleaned.contains("有效期") || cleaned.contains("剩余")))
             if (isPassTicketPage) return false
+
+            val isDaduhuiNormal = cleaned.contains("单人票") ||
+                cleaned.contains("默认支付方式") ||
+                cleaned.contains("无感换乘")
+            if (isDaduhuiNormal) return true
+
+            val isSptccOrMaasNormal = cleaned.contains("上海公共交通乘车码") ||
+                cleaned.contains("上海轨道交通乘车码") ||
+                cleaned.contains("上海城市出行码") ||
+                cleaned.contains("随申码") ||
+                cleaned.contains("标准乘车码") ||
+                (cleaned.contains("车票管理") && cleaned.contains("更换车票") && !cleaned.contains("轨道交通计次票"))
+            if (isSptccOrMaasNormal) return true
 
             return null
         }
@@ -133,7 +257,7 @@ class ShenTieScreenSyncService : AccessibilityService() {
 
         val nowMs = System.currentTimeMillis()
         val isWindowSwitch = event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-        if (!isWindowSwitch && nowMs - lastCheckMs < 250L) return
+        if (!isWindowSwitch && nowMs - lastCheckMs < 180L) return
         lastCheckMs = nowMs
 
         val texts = collectAllMetroTexts()
@@ -198,55 +322,85 @@ class ShenTieScreenSyncService : AccessibilityService() {
                 return@launch
             }
 
-            // 3. 计次票页自动校准真实余次与到期日（仅在非在途时覆盖）
-            val canCalib = showingPassQr && !joined.contains("立即购买") && trk.hasActivePass && trk.activePass != null
-            if (canCalib) {
-                val p = trk.activePass!!
-                val remVal = QR_PASS_REM_REGEX.find(joined)?.groupValues?.getOrNull(1)?.toDoubleOrNull()
-                if (remVal != null && remVal in 0.0..90.0 && !p.isHalfRideInTransit) {
-                    val whole = kotlin.math.floor(remVal).toInt()
-                    val expMatch = EXP_PATTERN.find(joined)
-                    val expDate = if (expMatch != null) {
-                        runCatching {
-                            LocalDate.of(
-                                expMatch.groupValues[1].toInt(),
-                                expMatch.groupValues[2].toInt(),
-                                expMatch.groupValues[3].toInt()
+            // 3. 三家 App 全格式自动同步余次、档位与到期日（仅非在途时覆盖）
+            var justSyncedMsg: String? = null
+            val isGateScreen = joined.contains("成功进站") || joined.contains("成功出站")
+            if (!isGateScreen && !showingNormalQr && !joined.contains("立即购买")) {
+                val snap = extractPassSnapshot(texts)
+                if (snap.remainingHalfRides != null) {
+                    val whole = snap.remainingHalfRides / 2
+                    val cur = trk.activePass
+                    val inTransitNow = cur?.isHalfRideInTransit == true
+                    if (!inTransitNow) {
+                        val tierRides = snap.tierRides
+                            ?: cur?.tierRides
+                            ?: SHANGHAI_PASS_TIERS.firstOrNull { it.rides >= whole }?.rides
+                            ?: 45
+                        val tierPrice = SHANGHAI_PASS_TIERS.firstOrNull { it.rides == tierRides }?.priceYuan
+                            ?: cur?.priceYuan
+                            ?: 210
+                        val expDate = snap.expiryDate
+                            ?: cur?.expiryDate?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                            ?: LocalDate.now().plusDays(30)
+
+                        val changed = cur == null ||
+                            whole != cur.remainingRides ||
+                            tierRides != cur.tierRides ||
+                            expDate.toString() != cur.expiryDate
+                        if (changed || MetroQuickLauncher.isInActiveSyncWindow(nowMs)) {
+                            repo.calibrateActivePass(
+                                tierRides = tierRides,
+                                priceYuan = tierPrice,
+                                remainingRides = whole,
+                                activatedDate = expDate.minusDays(30),
+                                expiryDate = expDate,
+                                sourceLabel = "读屏自动同步(${whole}/${tierRides}次)"
                             )
-                        }.getOrDefault(LocalDate.parse(p.expiryDate))
-                    } else {
-                        LocalDate.parse(p.expiryDate)
-                    }
-                    if (whole != p.remainingRides || expDate.toString() != p.expiryDate) {
-                        repo.calibrateActivePass(
-                            tierRides = p.tierRides,
-                            priceYuan = p.priceYuan,
-                            remainingRides = whole,
-                            activatedDate = expDate.minusDays(30),
-                            expiryDate = expDate,
-                            sourceLabel = "读屏自动校准(${whole}次)"
-                        )
-                        refreshAll(repo)
+                            refreshAll(repo)
+                            MetroQuickLauncher.clearActiveSyncWindow()
+                            justSyncedMsg = "✅ 已同步计次票：剩 ${whole}/${tierRides} 次 · $expDate 到期"
+                            withContext(Dispatchers.Main) {
+                                Toast.makeText(applicationContext, justSyncedMsg, Toast.LENGTH_LONG).show()
+                            }
+                        }
                     }
                 }
             }
 
+            // 若刚从申铁精算点「一键同步余次」跳来但乘车 App 停在单人票页，主动提示切换
+            if (MetroQuickLauncher.isInActiveSyncWindow(nowMs) && showingNormalQr && justSyncedMsg == null && !MetroQuickLauncher.syncSessionHintShown) {
+                MetroQuickLauncher.syncSessionHintShown = true
+                withContext(Dispatchers.Main) {
+                    Toast.makeText(
+                        applicationContext,
+                        "💡 点「更换车票」切到计次票二维码页，申铁精算将自动同步剩余次数与到期日",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
             // 4. 同屏顶置领航胶囊 + 拿错码震动警告
-            if (!prof.rideHudOverlayEnabled || next == null) {
+            if (!prof.rideHudOverlayEnabled || (next == null && justSyncedMsg == null)) {
                 hud.hideImmediate(resetDismiss = false)
                 return@launch
             }
+            if (justSyncedMsg != null) {
+                hud.showOrUpdate(text = justSyncedMsg, isMismatchAlert = false, isPassMode = true)
+                return@launch
+            }
+
+            val nt = next ?: return@launch
             val inTransit = trk.activePass?.isHalfRideInTransit == true
-            val shouldPass = inTransit || next.payChoice == PayChoice.PASS
+            val shouldPass = inTransit || nt.payChoice == PayChoice.PASS
             val isMismatch = (shouldPass && showingNormalQr) || (!shouldPass && showingPassQr)
             val disp = trk.activePass?.displayRemaining ?: "—"
 
             val hudText = when {
-                isMismatch && shouldPass -> "⚠️ 拿错码！请切【计次票码】(余$disp) · ${next.fromStation}→${next.toStation}"
-                isMismatch && !shouldPass -> "⚠️ 拿错码！本趟¥${next.fareYuan}请切【单人票普通码】"
-                inTransit -> "🚇 在途出站刷【计次票】· 余$disp · →${next.toStation}"
-                shouldPass -> "🟢 对码正确【计次票·余$disp】· ${next.fromStation}→${next.toStation}"
-                else -> "🔵 本趟刷【普通单人码 ¥${next.fareYuan}】· ${next.fromStation}→${next.toStation}"
+                isMismatch && shouldPass -> "⚠️ 拿错码！请切【计次票码】(余$disp) · ${nt.fromStation}→${nt.toStation}"
+                isMismatch && !shouldPass -> "⚠️ 拿错码！本趟¥${nt.fareYuan}请切【单人票普通码】"
+                inTransit -> "🚇 在途出站刷【计次票】· 余$disp · →${nt.toStation}"
+                shouldPass -> "🟢 对码正确【计次票·余$disp】· ${nt.fromStation}→${nt.toStation}"
+                else -> "🔵 本趟刷【普通单人码 ¥${nt.fareYuan}】· ${nt.fromStation}→${nt.toStation}"
             }
 
             hud.showOrUpdate(text = hudText, isMismatchAlert = isMismatch, isPassMode = shouldPass)
@@ -259,22 +413,35 @@ class ShenTieScreenSyncService : AccessibilityService() {
     }
 
     private fun collectAllMetroTexts(): List<String> {
-        val out = ArrayList<String>(48)
-        fun walk(node: AccessibilityNodeInfo?, depth: Int) {
+        val roots = ArrayList<AccessibilityNodeInfo>()
+        runCatching {
+            for (win in windows) {
+                val r = win.root ?: continue
+                if (r.packageName?.toString() in MetroQuickLauncher.METRO_PACKAGES) roots.add(r)
+            }
+        }
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (active != null && active.packageName?.toString() in MetroQuickLauncher.METRO_PACKAGES && roots.none { it == active }) {
+            roots.add(active)
+        }
+
+        fun walk(node: AccessibilityNodeInfo?, out: MutableList<String>, visibleOnly: Boolean, depth: Int) {
             if (node == null || depth > 24) return
+            if (visibleOnly && !node.isVisibleToUser) return
             node.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
             node.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { out.add(it) }
             for (i in 0 until node.childCount) {
-                walk(node.getChild(i), depth + 1)
+                walk(node.getChild(i), out, visibleOnly, depth + 1)
             }
         }
-        runCatching {
-            val root = rootInActiveWindow
-            if (root != null && root.packageName?.toString() in MetroQuickLauncher.METRO_PACKAGES) {
-                walk(root, 0)
-            }
-        }
-        return out
+
+        val visibleOut = ArrayList<String>(120)
+        for (r in roots) walk(r, visibleOut, visibleOnly = true, depth = 0)
+        if (visibleOut.size >= 3) return visibleOut
+
+        val allOut = ArrayList<String>(120)
+        for (r in roots) walk(r, allOut, visibleOnly = false, depth = 0)
+        return allOut
     }
 
     private suspend fun refreshAll(repo: StoreRepository) {
