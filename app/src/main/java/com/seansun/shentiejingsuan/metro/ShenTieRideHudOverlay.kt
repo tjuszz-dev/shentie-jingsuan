@@ -33,8 +33,11 @@ class ShenTieRideHudOverlay(private val service: AccessibilityService) {
     private var rootView: LinearLayout? = null
     private var textView: TextView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    @Volatile
     private var isAdded = false
     private var dismissedThisSession = false
+
+    fun isCurrentlyShowing(): Boolean = isAdded
     private var lastText: String = ""
     private var lastBgColor: Int = 0
 

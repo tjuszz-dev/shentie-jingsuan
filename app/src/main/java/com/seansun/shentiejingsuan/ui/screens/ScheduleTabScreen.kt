@@ -48,12 +48,33 @@ import java.time.YearMonth
 fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
     val result = state.result ?: return
     val profile = state.profile
+    val importedByDate = remember(state.tracker.importedTrips) {
+        state.tracker.importedTrips.groupBy { it.date }
+    }
+    val allDaysMerged = remember(result.days, importedByDate) {
+        val existingDates = result.days.map { it.date.toString() }.toSet()
+        val histOnlyDays = importedByDate.keys
+            .filter { it !in existingDates }
+            .mapNotNull { ds -> runCatching { java.time.LocalDate.parse(ds) }.getOrNull() }
+            .sorted()
+            .map { d ->
+                DaySchedule(
+                    date = d,
+                    isWorkday = d.dayOfWeek.value <= 5,
+                    isHolidayOrMakeupNote = "历史记录",
+                    hasStopErrand = false,
+                    hasWeekendErrand = false,
+                    trips = emptyList()
+                )
+            }
+        histOnlyDays + result.days
+    }
 
-    val months = remember(result.days) { result.days.map { YearMonth.from(it.date) }.distinct() }
+    val months = remember(allDaysMerged) { allDaysMerged.map { YearMonth.from(it.date) }.distinct() }
     var monthIdx by remember(months.size) { mutableIntStateOf(0) }
     val safeIdx = monthIdx.coerceIn(0, (months.size - 1).coerceAtLeast(0))
     val curYm = months.getOrNull(safeIdx)
-    val monthDays = remember(result.days, curYm) { result.days.filter { YearMonth.from(it.date) == curYm } }
+    val monthDays = remember(allDaysMerged, curYm) { allDaysMerged.filter { YearMonth.from(it.date) == curYm } }
     val monthSummary = result.monthRows.find { it.yearMonth == curYm?.toString() }
 
     var editingDay by remember { mutableStateOf<DaySchedule?>(null) }
@@ -162,6 +183,17 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
                             )
                         }
                         Text("点此调休", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+
+                    importedByDate[day.date.toString()]?.forEach { h ->
+                        Spacer(Modifier.height(4.dp))
+                        val hTag = if (h.isPass) "计次票(原¥${h.fareYuan})" else "单人票 ¥${h.fareYuan}"
+                        Text(
+                            text = "✅ ${h.entryTime.take(5)}-${h.exitTime.take(5)} ${h.fromStation}→${h.toStation} · $hTag",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (h.isPass) Color(0xFF0F766E) else Color(0xFF1D4ED8)
+                        )
                     }
 
                     day.trips.forEach { t ->

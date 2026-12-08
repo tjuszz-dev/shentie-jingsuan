@@ -335,17 +335,43 @@ class StoreRepository(private val appContext: Context) {
 object IcsShareHelper {
     private val fmt = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss")
 
-    fun exportScheduleIcs(context: Context, profile: CommuteProfile, result: PlanComparisonResult): Result<File> = runCatching {
-        val lines = ArrayList<String>(result.trips.size * 14 + 20)
+    fun exportScheduleIcs(
+        context: Context,
+        profile: CommuteProfile,
+        result: PlanComparisonResult,
+        importedTrips: List<com.seansun.shentiejingsuan.core.ImportedMetroTrip> = emptyList()
+    ): Result<File> = runCatching {
+        val lines = ArrayList<String>((result.trips.size + importedTrips.size) * 14 + 20)
         lines += listOf(
             "BEGIN:VCALENDAR",
             "VERSION:2.0",
             "PRODID:-//ShenTieJingSuan//CN",
             "CALSCALE:GREGORIAN",
             "METHOD:PUBLISH",
-            "X-WR-CALNAME:申铁精算·通勤刷码方案",
+            "X-WR-CALNAME:申铁精算·通勤与历史行程",
             "X-WR-TIMEZONE:Asia/Shanghai"
         )
+        // 1. 写入已同步的真实历史乘车记录
+        val dtParseFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")
+        for ((idx, h) in importedTrips.withIndex()) {
+            val st = runCatching { LocalDateTime.parse("${h.date} ${h.entryTime}", dtParseFmt) }.getOrNull() ?: continue
+            val en = runCatching { LocalDateTime.parse("${h.date} ${h.exitTime}", dtParseFmt) }.getOrDefault(st.plusMinutes(20))
+            val tag = if (h.isPass) "计次票(原¥${h.fareYuan})" else "单人票 ¥${h.fareYuan}"
+            val summary = "✅[实际行程] ${h.fromStation}→${h.toStation}｜$tag"
+            val desc = "大都会实际进出站记录：${h.entryTime} ${h.fromStation}进站 → ${h.exitTime} ${h.toStation}出站（$tag）"
+            lines += listOf(
+                "BEGIN:VEVENT",
+                "UID:stjs-hist-${h.date}-${h.entryTime.replace(":", "")}-$idx@shentiejingsuan",
+                "DTSTAMP:20261128T120000Z",
+                "DTSTART;TZID=Asia/Shanghai:${st.format(fmt)}",
+                "DTEND;TZID=Asia/Shanghai:${en.format(fmt)}",
+                "TRANSP:TRANSPARENT",
+                "SUMMARY:${esc(summary)}",
+                "DESCRIPTION:${esc(desc)}",
+                "END:VEVENT"
+            )
+        }
+        // 2. 写入未来一年规划行程与购票提醒
         for (t in result.trips) {
             val st = LocalDateTime.of(t.date, t.time)
             val en = st.plusMinutes(5)

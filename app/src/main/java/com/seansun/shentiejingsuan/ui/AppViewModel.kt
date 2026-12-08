@@ -160,7 +160,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun exportIcs() {
         val state = uiState.value
         val res = state.result ?: return
-        IcsShareHelper.exportScheduleIcs(appContext, state.profile, res)
+        IcsShareHelper.exportScheduleIcs(appContext, state.profile, res, state.tracker.importedTrips)
             .onFailure { _toast.value = "导出失败：${it.message}" }
     }
 }

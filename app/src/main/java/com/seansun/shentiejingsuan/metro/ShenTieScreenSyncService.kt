@@ -317,14 +317,21 @@ class ShenTieScreenSyncService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString()
-        val hud = hudOverlay ?: ShenTieRideHudOverlay(this).also { hudOverlay = it }
+        val hud = hudOverlay
 
+        // 1. 绝不在自家 App 或其他非乘车 App 触发无障碍主线程 Binder IPC，彻底避免主线程卡死！
+        if (pkg == packageName) {
+            if (hud?.isCurrentlyShowing() == true) hud.hideImmediate(resetDismiss = true)
+            return
+        }
         if (pkg != null && pkg !in MetroQuickLauncher.METRO_PACKAGES) {
-            if (pkg != "com.android.systemui" && pkg != "android" && !hud.hasVisibleTransitWindow()) {
+            if (hud?.isCurrentlyShowing() == true && pkg != "com.android.systemui" && pkg != "android") {
                 hud.hideImmediate(resetDismiss = true)
             }
             return
         }
+
+        val activeHud = hud ?: ShenTieRideHudOverlay(this).also { hudOverlay = it }
 
         val nowMs = System.currentTimeMillis()
         val isWindowSwitch = event?.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
@@ -336,6 +343,7 @@ class ShenTieScreenSyncService : AccessibilityService() {
         val joined = texts.joinToString("  ")
 
         scope.launch {
+            val hud = activeHud
             val repo = StoreRepository(applicationContext)
             val (prof, trk) = repo.snapshot()
             if (!prof.privacyAccepted) return@launch

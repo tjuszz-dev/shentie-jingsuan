@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,8 +46,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -125,7 +129,9 @@ fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
         return
     }
 
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
+    val coroutineScope = rememberCoroutineScope()
+    val tab = pagerState.currentPage
     val titles = listOf("申铁精算 · 方案测算", "跟票与错刷纠偏", "购票排期与日历", "新规与隐私合规")
 
     Scaffold(
@@ -142,34 +148,44 @@ fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0,
-                    onClick = { tab = 0 },
+                    onClick = { coroutineScope.launch { pagerState.scrollToPage(0) } },
                     icon = { Icon(Icons.Default.Calculate, contentDescription = "精算") },
                     label = { Text("精算") }
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { tab = 1 },
+                    onClick = { coroutineScope.launch { pagerState.scrollToPage(1) } },
                     icon = { Icon(Icons.Default.ConfirmationNumber, contentDescription = "跟票") },
                     label = { Text("跟票纠偏") }
                 )
                 NavigationBarItem(
                     selected = tab == 2,
-                    onClick = { tab = 2 },
+                    onClick = { coroutineScope.launch { pagerState.scrollToPage(2) } },
                     icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "排期") },
                     label = { Text("排期") }
                 )
                 NavigationBarItem(
                     selected = tab == 3,
-                    onClick = { tab = 3 },
+                    onClick = { coroutineScope.launch { pagerState.scrollToPage(3) } },
                     icon = { Icon(Icons.Default.Info, contentDescription = "规则") },
                     label = { Text("规则设置") }
                 )
             }
         }
     ) { innerPadding ->
-        Box(Modifier.padding(innerPadding)) {
-            when (tab) {
-                0 -> CalculatorScreen(state = state, viewModel = viewModel, onJumpToTracker = { tab = 1 })
+        HorizontalPager(
+            state = pagerState,
+            beyondViewportPageCount = 3,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) { page ->
+            when (page) {
+                0 -> CalculatorScreen(
+                    state = state,
+                    viewModel = viewModel,
+                    onJumpToTracker = { coroutineScope.launch { pagerState.scrollToPage(1) } }
+                )
                 1 -> TrackerScreen(state = state, viewModel = viewModel)
                 2 -> ScheduleTabScreen(state = state, viewModel = viewModel)
                 3 -> AboutComplianceScreen(state = state, viewModel = viewModel)
