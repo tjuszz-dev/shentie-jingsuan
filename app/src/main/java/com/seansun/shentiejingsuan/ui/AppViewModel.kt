@@ -64,6 +64,9 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 CommuteReminderManager.scheduleOrCancel(appContext, prof, trk)
                 ShenTieLiveIslandManager.sync(appContext, prof, trk)
                 ShenTieWidgetUpdater.updateAll(appContext)
+                if (prof.locationReminderEnabled) {
+                    com.seansun.shentiejingsuan.metro.ShenTieLocationGuard.ensureMonitoring(appContext)
+                }
             }
             if (msg != null) _toast.value = msg
         }
@@ -129,6 +132,21 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             repo.setDayOverride(date, override)
             syncSideEffects("已更新 $date 作息并重算")
+        }
+    }
+
+    fun setTempTripOverride(fromStation: String, toStation: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val est = com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork.estimateFare(fromStation, toStation)
+            repo.setTempTripOverride(fromStation, toStation, est.fareYuan)
+            syncSideEffects("已临时改站为 $fromStation→$toStation（¥${est.fareYuan}）")
+        }
+    }
+
+    fun clearTempTripOverride() {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.clearTempTripOverride()
+            syncSideEffects("已恢复常规通勤路线")
         }
     }
 

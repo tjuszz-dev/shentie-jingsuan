@@ -236,6 +236,30 @@ class StoreRepository(private val appContext: Context) {
             )
         }
     }
+
+    suspend fun setTempTripOverride(fromStation: String, toStation: String, fareYuan: Int) {
+        updateTracker { st ->
+            val today = LocalDate.now().toString()
+            st.copy(
+                tempTripOverride = com.seansun.shentiejingsuan.core.TempTripOverride(
+                    date = today,
+                    fromStation = fromStation,
+                    toStation = toStation,
+                    fareYuan = fareYuan.coerceAtLeast(3)
+                ),
+                logs = addLog(st.logs, "本趟临时改站：$fromStation→$toStation", "估算票价 ¥$fareYuan，已实时重算最优刷码方式")
+            )
+        }
+    }
+
+    suspend fun clearTempTripOverride() {
+        updateTracker { st ->
+            st.copy(
+                tempTripOverride = null,
+                logs = addLog(st.logs, "恢复常规通勤路线", "已清除本趟临时改站")
+            )
+        }
+    }
 }
 
 object IcsShareHelper {

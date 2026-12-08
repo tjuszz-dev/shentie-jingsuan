@@ -7,4 +7,6 @@
     <string name="quick_widget_desc">变色提示本趟刷次票还是普通码，点一下直接打开Metro大都会亮码</string>
     <string name="notif_sync_label">申铁精算·出站通知自动扣次</string>
     <string name="quick_tile_label">申铁亮码</string>
+    <string name="accessibility_label">申铁精算·亮码防错与自动核销</string>
+    <string name="accessibility_desc">识别大都会/上海交通卡/随申行亮码页与过闸页，同屏顶置领航胶囊、拿错码震动警告并自动校准余次与到期日（纯离线不联网）</string>
 </resources>

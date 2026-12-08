@@ -151,6 +151,9 @@ data class CommuteProfile(
     val sideTrip: SideTripConfig = SideTripConfig(),
     val remindersEnabled: Boolean = false,
     val liveIslandEnabled: Boolean = false,
+    val rideHudOverlayEnabled: Boolean = true,
+    val wrongCodeVibrateAlert: Boolean = true,
+    val locationReminderEnabled: Boolean = true,
     val privacyAccepted: Boolean = false
 )
 
@@ -214,6 +217,14 @@ data class AdjustmentLog(
 )
 
 @Serializable
+data class TempTripOverride(
+    val date: String,
+    val fromStation: String,
+    val toStation: String,
+    val fareYuan: Int
+)
+
+@Serializable
 data class UserTrackerState(
     val hasActivePass: Boolean = false,
     val activePass: ActivePassRecord? = null,
@@ -222,6 +233,7 @@ data class UserTrackerState(
     val lastMetroSyncSummary: String? = null,
     val capturedMetroNotifications: List<AdjustmentLog> = emptyList(),
     val dayWorkOverrides: Map<String, DayWorkOverride> = emptyMap(),
+    val tempTripOverride: TempTripOverride? = null,
     val logs: List<AdjustmentLog> = emptyList()
 )
 

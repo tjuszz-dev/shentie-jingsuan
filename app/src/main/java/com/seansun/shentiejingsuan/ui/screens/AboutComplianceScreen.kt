@@ -46,6 +46,8 @@ import androidx.core.content.ContextCompat
 import com.seansun.shentiejingsuan.BuildConfig
 import com.seansun.shentiejingsuan.core.PassChannel
 import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
+import com.seansun.shentiejingsuan.metro.ShenTieLocationGuard
+import com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService
 import com.seansun.shentiejingsuan.metro.WidgetPinHelper
 import com.seansun.shentiejingsuan.ui.AppUiState
 import com.seansun.shentiejingsuan.ui.AppViewModel
@@ -102,6 +104,18 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
             viewModel.updateProfile("已开启进站前刷码提醒") { it.copy(remindersEnabled = true) }
         } else {
             viewModel.showToast("未授予通知权限，提醒未开启（不影响精算使用）")
+        }
+    }
+
+    val locLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { res ->
+        val ok = res[Manifest.permission.ACCESS_FINE_LOCATION] == true || res[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (ok) {
+            ShenTieLocationGuard.ensureMonitoring(context)
+            viewModel.updateProfile("已开启地铁站 GPS 靠近提醒") { it.copy(locationReminderEnabled = true) }
+        } else {
+            viewModel.showToast("未授予定位权限，可在临时改站手动选站")
         }
     }
 
@@ -231,9 +245,61 @@ fun AboutComplianceScreen(state: AppUiState, viewModel: AppViewModel) {
                     }
 
                     HorizontalDivider(Modifier.padding(vertical = 4.dp))
-                    Text("自动跟票进阶（可选开启）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text("自动跟票、防错码与定位围栏（强力功能）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    val a11yOn = ShenTieScreenSyncService.isEnabled(context)
+                    FilledTonalButton(
+                        onClick = { ShenTieScreenSyncService.openAccessibilitySettings(context) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (a11yOn) "✅ 无障碍读屏防错码 + 同屏胶囊：已开启（点此管理）" else "⚡ 前往开启「无障碍读屏防错码 + 同屏胶囊」", fontSize = 12.sp)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("乘车页顶部同屏领航胶囊（对码绿/错码红）", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = profile.rideHudOverlayEnabled,
+                            onCheckedChange = { v -> viewModel.updateProfile { it.copy(rideHudOverlayEnabled = v) } }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("亮错码立即震动警告", fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = profile.wrongCodeVibrateAlert,
+                            onCheckedChange = { v -> viewModel.updateProfile { it.copy(wrongCodeVibrateAlert = v) } }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("靠近地铁站 GPS 自动提醒刷码", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            Text("纯离线全上海地铁站坐标，进闸前自动提醒本趟刷次票还是普通码", fontSize = 11.sp, color = Color(0xFF64748B))
+                        }
+                        Switch(
+                            checked = profile.locationReminderEnabled && ShenTieLocationGuard.hasLocationPermission(context),
+                            onCheckedChange = { want ->
+                                if (!want) {
+                                    viewModel.updateProfile("已关闭地铁站靠近提醒") { it.copy(locationReminderEnabled = false) }
+                                } else if (!ShenTieLocationGuard.hasLocationPermission(context)) {
+                                    locLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                                } else {
+                                    ShenTieLocationGuard.ensureMonitoring(context)
+                                    viewModel.updateProfile("已开启地铁站靠近提醒") { it.copy(locationReminderEnabled = true) }
+                                }
+                            }
+                        )
+                    }
                     Text(
-                        text = "开启通知读取权限后，当收到 Metro 大都会进出站通知时会自动记录进站半程（0.5次）、出站扣次、校准剩余次数或记账普通码（不联网、不读取其他软件通知）：",
+                        text = "可选同时开启通知监听作为双保险，收到大都会/交通卡/随申行出站通知自动核销：",
                         fontSize = 12.sp,
                         color = Color(0xFF64748B)
                     )

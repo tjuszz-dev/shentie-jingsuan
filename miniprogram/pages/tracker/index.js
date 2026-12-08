@@ -1,5 +1,8 @@
-const { PASS_TIERS, calculatePlan, fmtDate, addDays } = require('../../utils/planner');
+const { PASS_TIERS, METRO_LINES, estimateFare, calculatePlan, fmtDate, addDays } = require('../../utils/planner');
 const app = getApp();
+
+const LINE_NAMES = METRO_LINES.map(l => l.name);
+const FIRST_STATIONS = METRO_LINES[0].stations;
 
 function nowStamp() {
   const d = new Date();
@@ -19,7 +22,15 @@ Page({
     profile: {},
     tracker: {},
     result: {},
-    nextTrip: null
+    nextTrip: null,
+    hasTempOverride: false,
+    showTempPanel: false,
+    tempFrom: '',
+    tempTo: '',
+    tempFromRange: [LINE_NAMES, FIRST_STATIONS],
+    tempFromVal: [0, 0],
+    tempToRange: [LINE_NAMES, FIRST_STATIONS],
+    tempToVal: [0, 0]
   },
 
   onShow() {
@@ -41,7 +52,57 @@ Page({
       calibRem = tracker.activePass.remainingRides;
       calibExp = tracker.activePass.expiryDate;
     }
-    this.setData({ profile, tracker, result, nextTrip, calibTierIdx, calibRem, calibExp });
+    const todayStr = fmtDate(new Date());
+    const hasTempOverride = !!(tracker.tempTripOverride && tracker.tempTripOverride.date === todayStr);
+    const tempFrom = this.data.tempFrom || (nextTrip ? nextTrip.from : (profile.homeStation || '人民广场'));
+    const tempTo = this.data.tempTo || (nextTrip ? nextTrip.to : (profile.workStation || '静安寺'));
+    this.setData({ profile, tracker, result, nextTrip, calibTierIdx, calibRem, calibExp, hasTempOverride, tempFrom, tempTo });
+  },
+
+  onToggleTempPanel() {
+    const nt = this.data.nextTrip;
+    this.setData({
+      showTempPanel: !this.data.showTempPanel,
+      tempFrom: nt ? nt.from : this.data.tempFrom,
+      tempTo: nt ? nt.to : this.data.tempTo
+    });
+  },
+  onTempFromCol(e) {
+    if (e.detail.column === 0) {
+      const li = e.detail.value;
+      this.setData({ tempFromRange: [LINE_NAMES, METRO_LINES[li].stations], tempFromVal: [li, 0] });
+    }
+  },
+  onTempFromPicked(e) {
+    const [li, si] = e.detail.value;
+    this.setData({ tempFromVal: [li, si], tempFrom: METRO_LINES[li].stations[si] });
+  },
+  onTempToCol(e) {
+    if (e.detail.column === 0) {
+      const li = e.detail.value;
+      this.setData({ tempToRange: [LINE_NAMES, METRO_LINES[li].stations], tempToVal: [li, 0] });
+    }
+  },
+  onTempToPicked(e) {
+    const [li, si] = e.detail.value;
+    this.setData({ tempToVal: [li, si], tempTo: METRO_LINES[li].stations[si] });
+  },
+  onApplyTempTrip() {
+    const from = this.data.tempFrom;
+    const to = this.data.tempTo;
+    if (!from || !to) return;
+    const est = estimateFare(from, to);
+    const todayStr = fmtDate(new Date());
+    this.setData({ showTempPanel: false });
+    this.mutateTracker(`临时改站 ${from}→${to}`, `估算 ¥${est.fare}，已重算最优刷码方式`, t => {
+      t.tempTripOverride = { date: todayStr, from, to, fare: est.fare };
+    });
+  },
+  onClearTempTrip() {
+    this.setData({ showTempPanel: false });
+    this.mutateTracker('恢复常规通勤路线', '已清除本趟临时改站', t => {
+      t.tempTripOverride = null;
+    });
   },
 
   goCalc() {

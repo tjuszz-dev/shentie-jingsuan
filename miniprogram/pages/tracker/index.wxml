@@ -7,9 +7,30 @@
   <block wx:else>
     <!-- 1. 下一趟刷码提示 -->
     <view class="card hero-dark" wx:if="{{nextTrip}}">
-      <view style="font-size: 23rpx; color: #94A3B8;">下一趟 · {{nextTrip.date}} {{nextTrip.time}}</view>
+      <view class="row-between">
+        <view style="font-size: 23rpx; color: #94A3B8;">下一趟 · {{nextTrip.date}} {{nextTrip.time}}{{nextTrip.label === '临时改站' ? ' (临时改站)' : ''}}</view>
+        <view style="display:flex; gap:14rpx;">
+          <text wx:if="{{hasTempOverride}}" style="font-size:22rpx;color:#FBBF24;font-weight:700;" bindtap="onClearTempTrip">恢复常规</text>
+          <text style="font-size:22rpx;color:#60A5FA;font-weight:700;" bindtap="onToggleTempPanel">{{showTempPanel ? '收起' : '临时改站'}}</text>
+        </view>
+      </view>
       <view style="font-size: 36rpx; font-weight: 800; margin: 8rpx 0 14rpx;">
         {{nextTrip.from}} → {{nextTrip.to}}（¥{{nextTrip.fare}}）
+      </view>
+
+      <view wx:if="{{showTempPanel}}" style="background:rgba(255,255,255,0.08);border-radius:14rpx;padding:14rpx;margin-bottom:14rpx;">
+        <view style="font-size:22rpx;color:#CBD5E1;margin-bottom:10rpx;">仅改本趟起终点，自动重算票价与应刷码：</view>
+        <view style="display:flex;gap:12rpx;">
+          <picker mode="multiSelector" range="{{tempFromRange}}" value="{{tempFromVal}}" bindcolumnchange="onTempFromCol" bindchange="onTempFromPicked" style="flex:1;background:rgba(255,255,255,0.12);border-radius:10rpx;padding:10rpx 12rpx;">
+            <view style="font-size:20rpx;color:#94A3B8;">临时起点</view>
+            <view style="font-size:25rpx;font-weight:700;color:#FFF;">{{tempFrom || '选站'}} ▾</view>
+          </picker>
+          <picker mode="multiSelector" range="{{tempToRange}}" value="{{tempToVal}}" bindcolumnchange="onTempToCol" bindchange="onTempToPicked" style="flex:1;background:rgba(255,255,255,0.12);border-radius:10rpx;padding:10rpx 12rpx;">
+            <view style="font-size:20rpx;color:#94A3B8;">临时终点</view>
+            <view style="font-size:25rpx;font-weight:700;color:#FFF;">{{tempTo || '选站'}} ▾</view>
+          </picker>
+        </view>
+        <view class="btn-primary" style="margin-top:12rpx;padding:14rpx 0;font-size:25rpx;" bindtap="onApplyTempTrip">应用临时改站并重算</view>
       </view>
 
       <view wx:if="{{nextTrip.buyAlert}}" class="badge-warn">⚡ 进站前{{nextTrip.buyAlert}}</view>

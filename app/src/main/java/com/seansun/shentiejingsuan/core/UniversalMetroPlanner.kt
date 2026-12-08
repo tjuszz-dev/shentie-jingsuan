@@ -431,6 +431,20 @@ object UniversalMetroPlanner {
             d = d.plusDays(1)
         }
 
+        // 本趟临时改站覆盖：仅覆盖下一趟行程的起终点与票价，由全局 DP 实时决定本趟刷计次票还是切普通码
+        val tempOv = tracker.tempTripOverride
+        if (tempOv != null && tempOv.date == startDay.toString() && rawTrips.isNotEmpty()) {
+            val f0 = rawTrips[0]
+            val cleanFare = tempOv.fareYuan.coerceAtLeast(3)
+            rawTrips[0] = f0.copy(
+                fromStation = tempOv.fromStation.ifBlank { f0.fromStation },
+                toStation = tempOv.toStation.ifBlank { f0.toStation },
+                label = "临时改站",
+                fareYuan = cleanFare,
+                effectiveQrCost = effCost(cleanFare, f0.hasBusTransferDiscount)
+            )
+        }
+
         // 方案 A：未来全程普通码（含满90元9折 + 公交联乘立减1元 + 乘车券，纯前向对比，不受历史沉没成本干扰）
         val pureNormalFuture = computeNormalWithDiscounts(rawTrips, promo)
         val pureNormalTotal = Math.round(pureNormalFuture * 100.0) / 100.0

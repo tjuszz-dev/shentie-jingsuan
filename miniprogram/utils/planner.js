@@ -386,6 +386,21 @@ function calculatePlan(profile, tracker, nowInput) {
     d = addDays(d, 1);
   }
 
+  // 本趟临时改站覆盖：仅覆盖下一趟行程起终点与票价，由全局 DP 实时决定刷计次票还是切普通码
+  const tempOv = tracker.tempTripOverride;
+  if (tempOv && tempOv.date === startDay && rawTrips.length > 0) {
+    const f0 = rawTrips[0];
+    const cleanFare = Math.max(3, Number(tempOv.fare || f0.fare));
+    rawTrips[0] = {
+      ...f0,
+      from: tempOv.from || f0.from,
+      to: tempOv.to || f0.to,
+      label: '临时改站',
+      fare: cleanFare,
+      eff: effCost(cleanFare, f0.hasBus)
+    };
+  }
+
   const calcNormal = (list) => {
     const acc = {};
     let sum = 0;

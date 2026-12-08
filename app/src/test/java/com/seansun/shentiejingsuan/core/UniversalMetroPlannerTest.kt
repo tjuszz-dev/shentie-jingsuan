@@ -174,4 +174,68 @@ class UniversalMetroPlannerTest {
         val realPaid = MetroNotificationParser.parse("Metro大都会 | 扣款成功 实付 ¥5.00元")
         assertEquals(5.0, realPaid.actualPaidYuan!!, 0.001)
     }
+
+    @Test
+    fun tempTripOverride_dynamicallySwitchesShortHopToNormalQr() {
+        val profile = CommuteProfile(
+            homeStation = "白银路",
+            workStation = "陕西南路",
+            fareCommute = 8,
+            commuteAmTime = "08:00",
+            commutePmTime = "18:00"
+        )
+        val baseTracker = UserTrackerState(
+            hasActivePass = true,
+            activePass = ActivePassRecord(
+                tierRides = 45,
+                priceYuan = 210,
+                isActivated = true,
+                activatedDate = "2026-12-01",
+                expiryDate = "2026-12-31",
+                remainingRides = 30,
+                remainingHalfRides = 60
+            )
+        )
+        val now = LocalDateTime.of(2026, 12, 9, 16, 0)
+        // 正常 8 元行程：使用计次票
+        val normalPlan = UniversalMetroPlanner.calculate(profile, baseTracker, now)
+        assertEquals(PayChoice.PASS, normalPlan.trips.first().payChoice)
+
+        // 本趟临时改站为 3 元短途（陕西南路 → 静安寺）：自动切换普通码 ¥3！
+        val tempTracker = baseTracker.copy(
+            tempTripOverride = TempTripOverride(
+                date = "2026-12-09",
+                fromStation = "陕西南路",
+                toStation = "静安寺",
+                fareYuan = 3
+            )
+        )
+        val tempPlan = UniversalMetroPlanner.calculate(profile, tempTracker, now)
+        assertEquals("静安寺", tempPlan.trips.first().toStation)
+        assertEquals(3, tempPlan.trips.first().fareYuan)
+        assertEquals(PayChoice.NORMAL_QR, tempPlan.trips.first().payChoice)
+    }
+
+    @Test
+    fun offlineGpsCoordsAndAccessibilityQrDetector_workAccurately() {
+        // 1. WGS-84 原生 GPS 命中白银路，GCJ-02 火星坐标命中陈翔公路
+        val mBaiyin = ShanghaiStationCoords.findNearestStation(31.34694, 121.24056)!!
+        assertEquals("白银路", mBaiyin.station)
+        assertTrue(mBaiyin.distanceMeters < 30)
+
+        val mChenxiang = ShanghaiStationCoords.findNearestStation(31.306484, 121.306787)!!
+        assertEquals("陈翔公路", mChenxiang.station)
+        assertTrue(mChenxiang.distanceMeters < 60)
+
+        // 2. 无障碍读屏精准区分单人票（含横幅干扰）vs 计次票
+        val normalRes = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(
+            "单人票 11月26日开售轨道交通计次票 无感换乘 默认支付方式 计次票"
+        )
+        assertEquals(true, normalRes)
+
+        val passRes = com.seansun.shentiejingsuan.metro.ShenTieScreenSyncService.detectQrPageTicketType(
+            "轨道交通计次票 剩余:41次 到期时间：2026-12-31"
+        )
+        assertEquals(false, passRes)
+    }
 }

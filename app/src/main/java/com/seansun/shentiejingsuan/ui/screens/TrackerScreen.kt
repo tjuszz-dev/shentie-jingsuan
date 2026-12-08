@@ -1,6 +1,7 @@
 package com.seansun.shentiejingsuan.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,10 +11,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -46,6 +50,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.seansun.shentiejingsuan.core.DayWorkOverride
 import com.seansun.shentiejingsuan.core.PayChoice
 import com.seansun.shentiejingsuan.core.SHANGHAI_PASS_TIERS
+import com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork
 import com.seansun.shentiejingsuan.metro.MetroQuickLauncher
 import com.seansun.shentiejingsuan.ui.AppUiState
 import com.seansun.shentiejingsuan.ui.AppViewModel
@@ -64,6 +69,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
     var showBuyNewDialog by remember { mutableStateOf(false) }
     var showMisPassDialog by remember { mutableStateOf(false) }
     var showMisNormalDialog by remember { mutableStateOf(false) }
+    var showTempTripDialog by remember { mutableStateOf(false) }
 
     val now = LocalDateTime.now()
     val nextTrip = result.trips.firstOrNull {
@@ -86,11 +92,39 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                     if (nextTrip == null) {
                         Text("暂无待执行行程", color = Color.White, fontWeight = FontWeight.Bold)
                     } else {
-                        Text(
-                            text = "下一趟 · ${nextTrip.date} ${nextTrip.time} (${nextTrip.label})",
-                            color = Color(0xFF94A3B8),
-                            fontSize = 13.sp
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "下一趟 · ${nextTrip.date} ${nextTrip.time} (${nextTrip.label})",
+                                color = Color(0xFF94A3B8),
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                            val hasTemp = tracker.tempTripOverride?.date == LocalDate.now().toString()
+                            if (hasTemp) {
+                                Text(
+                                    text = "恢复常规",
+                                    color = Color(0xFFFBBF24),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clickable { viewModel.clearTempTripOverride() }
+                                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = "临时改站",
+                                color = Color(0xFF60A5FA),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clickable { showTempTripDialog = true }
+                                    .padding(start = 6.dp, top = 2.dp, bottom = 2.dp)
+                            )
+                        }
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = "${nextTrip.fromStation} → ${nextTrip.toStation}（单程 ${nextTrip.fareYuan} 元）",
@@ -571,5 +605,110 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                 }) { Text("我先去找人工") }
             }
         )
+    }
+
+    if (showTempTripDialog) {
+        var tempFrom by remember { mutableStateOf(nextTrip?.fromStation ?: profile.homeStation.ifBlank { "人民广场" }) }
+        var tempTo by remember { mutableStateOf(nextTrip?.toStation ?: profile.workStation.ifBlank { "静安寺" }) }
+        var pickingField by remember { mutableStateOf<String?>(null) } // "FROM" | "TO"
+        var query by remember { mutableStateOf("") }
+        val est = remember(tempFrom, tempTo) { ShanghaiMetroNetwork.estimateFare(tempFrom, tempTo) }
+
+        if (pickingField != null) {
+            val matches = remember(query) {
+                if (query.isBlank()) ShanghaiMetroNetwork.allStations.take(40)
+                else ShanghaiMetroNetwork.allStations.filter { it.contains(query.trim(), ignoreCase = true) }.take(40)
+            }
+            AlertDialog(
+                onDismissRequest = { pickingField = null; query = "" },
+                title = { Text(if (pickingField == "FROM") "选择本趟进站起点" else "选择本趟出站终点") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            label = { Text("输入站名搜索（如：静安寺、徐家汇）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            matches.forEach { st ->
+                                Text(
+                                    text = st,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (pickingField == "FROM") tempFrom = st else tempTo = st
+                                            pickingField = null
+                                            query = ""
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp)
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F5F9))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { pickingField = null; query = "" }) { Text("返回") } }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showTempTripDialog = false },
+                title = { Text("本趟临时改站（实时重算刷码）") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("仅修改下一趟行程的进出站，引擎自动算出票价并判断本趟刷计次票还是切普通码：", fontSize = 12.sp, color = Color(0xFF64748B))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickingField = "FROM" }, modifier = Modifier.weight(1f)) {
+                                Text("起点：$tempFrom", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(onClick = { pickingField = "TO" }, modifier = Modifier.weight(1f)) {
+                                Text("终点：$tempTo", fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                        FilledTonalButton(
+                            onClick = {
+                                val near = com.seansun.shentiejingsuan.metro.ShenTieLocationGuard.queryNearestStationNow(context)
+                                if (near != null) {
+                                    tempFrom = near.station
+                                    viewModel.showToast("已定位最近地铁站：${near.station}（约 ${near.distanceMeters}m）")
+                                } else {
+                                    viewModel.showToast("请先在「规则设置」开启定位权限后再一键定位")
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("📍 GPS 一键定位当前起点站", fontSize = 12.sp) }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(Color(0xFFF1F5F9), RoundedCornerShape(8.dp))
+                                .padding(10.dp)
+                        ) {
+                            Text(
+                                text = "预估单程票价：¥${est.fareYuan}（${est.routeSummary}）",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFF0F172A)
+                            )
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        viewModel.setTempTripOverride(tempFrom, tempTo)
+                        showTempTripDialog = false
+                    }) { Text("应用并重算") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showTempTripDialog = false }) { Text("取消") }
+                }
+            )
+        }
     }
 }
