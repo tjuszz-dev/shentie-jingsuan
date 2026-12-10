@@ -163,4 +163,22 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         IcsShareHelper.exportScheduleIcs(appContext, state.profile, res, state.tracker.importedTrips)
             .onFailure { _toast.value = "导出失败：${it.message}" }
     }
+
+    fun syncToSystemCalendar(calendarId: Long, calendarLabel: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val state = uiState.value
+            val res = state.result ?: return@launch
+            com.seansun.shentiejingsuan.data.SystemCalendarSyncHelper.syncToCalendar(
+                context = appContext,
+                calendarId = calendarId,
+                profile = state.profile,
+                result = res,
+                importedTrips = state.tracker.importedTrips
+            ).onSuccess { cnt ->
+                _toast.value = "已同步 $cnt 条行程至「$calendarLabel」（含历史实乘）"
+            }.onFailure { err ->
+                _toast.value = "同步日历失败：${err.message}"
+            }
+        }
+    }
 }

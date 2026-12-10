@@ -16,9 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.layout.layout
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Calculate
@@ -129,9 +129,19 @@ fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
         return
     }
 
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { 4 })
-    val coroutineScope = rememberCoroutineScope()
-    val tab = pagerState.currentPage
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var mountedTabs by remember { mutableStateOf(setOf(0)) }
+
+    // 启动首帧只渲染第 1 页，稳定后分帧预热其余 3 页；非当前页跳过测量/绘制/触摸（0 GPU 开销），秒开且切 Tab 零卡顿
+    LaunchedEffect(Unit) {
+        delay(220)
+        mountedTabs = mountedTabs + 1
+        delay(150)
+        mountedTabs = mountedTabs + 2
+        delay(150)
+        mountedTabs = mountedTabs + 3
+    }
+
     val titles = listOf("申铁精算 · 方案测算", "跟票与错刷纠偏", "购票排期与日历", "新规与隐私合规")
 
     Scaffold(
@@ -148,49 +158,78 @@ fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
             NavigationBar {
                 NavigationBarItem(
                     selected = tab == 0,
-                    onClick = { coroutineScope.launch { pagerState.scrollToPage(0) } },
+                    onClick = { mountedTabs = mountedTabs + 0; tab = 0 },
                     icon = { Icon(Icons.Default.Calculate, contentDescription = "精算") },
                     label = { Text("精算") }
                 )
                 NavigationBarItem(
                     selected = tab == 1,
-                    onClick = { coroutineScope.launch { pagerState.scrollToPage(1) } },
+                    onClick = { mountedTabs = mountedTabs + 1; tab = 1 },
                     icon = { Icon(Icons.Default.ConfirmationNumber, contentDescription = "跟票") },
                     label = { Text("跟票纠偏") }
                 )
                 NavigationBarItem(
                     selected = tab == 2,
-                    onClick = { coroutineScope.launch { pagerState.scrollToPage(2) } },
+                    onClick = { mountedTabs = mountedTabs + 2; tab = 2 },
                     icon = { Icon(Icons.Default.CalendarMonth, contentDescription = "排期") },
                     label = { Text("排期") }
                 )
                 NavigationBarItem(
                     selected = tab == 3,
-                    onClick = { coroutineScope.launch { pagerState.scrollToPage(3) } },
+                    onClick = { mountedTabs = mountedTabs + 3; tab = 3 },
                     icon = { Icon(Icons.Default.Info, contentDescription = "规则") },
                     label = { Text("规则设置") }
                 )
             }
         }
     ) { innerPadding ->
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 3,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-        ) { page ->
-            when (page) {
-                0 -> CalculatorScreen(
+        ) {
+            KeepAliveTabSlot(active = tab == 0, mounted = 0 in mountedTabs) {
+                CalculatorScreen(
                     state = state,
                     viewModel = viewModel,
-                    onJumpToTracker = { coroutineScope.launch { pagerState.scrollToPage(1) } }
+                    onJumpToTracker = { mountedTabs = mountedTabs + 1; tab = 1 }
                 )
-                1 -> TrackerScreen(state = state, viewModel = viewModel)
-                2 -> ScheduleTabScreen(state = state, viewModel = viewModel)
-                3 -> AboutComplianceScreen(state = state, viewModel = viewModel)
+            }
+            KeepAliveTabSlot(active = tab == 1, mounted = 1 in mountedTabs) {
+                TrackerScreen(state = state, viewModel = viewModel)
+            }
+            KeepAliveTabSlot(active = tab == 2, mounted = 2 in mountedTabs) {
+                ScheduleTabScreen(state = state, viewModel = viewModel)
+            }
+            KeepAliveTabSlot(active = tab == 3, mounted = 3 in mountedTabs) {
+                AboutComplianceScreen(state = state, viewModel = viewModel)
             }
         }
+    }
+}
+
+@Composable
+private fun KeepAliveTabSlot(
+    active: Boolean,
+    mounted: Boolean,
+    content: @Composable () -> Unit
+) {
+    if (!mounted && !active) return
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .layout { measurable, constraints ->
+                if (!active) {
+                    layout(0, 0) {}
+                } else {
+                    val placeable = measurable.measure(constraints)
+                    layout(placeable.width, placeable.height) {
+                        placeable.place(0, 0)
+                    }
+                }
+            }
+    ) {
+        content()
     }
 }
 

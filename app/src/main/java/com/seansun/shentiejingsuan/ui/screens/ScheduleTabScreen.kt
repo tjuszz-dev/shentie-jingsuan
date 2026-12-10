@@ -1,7 +1,13 @@
 package com.seansun.shentiejingsuan.ui.screens
 
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.platform.LocalContext
+import com.seansun.shentiejingsuan.data.SystemCalendarOption
+import com.seansun.shentiejingsuan.data.SystemCalendarSyncHelper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,7 +83,32 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
     val monthDays = remember(allDaysMerged, curYm) { allDaysMerged.filter { YearMonth.from(it.date) == curYm } }
     val monthSummary = result.monthRows.find { it.yearMonth == curYm?.toString() }
 
+    val context = LocalContext.current
     var editingDay by remember { mutableStateOf<DaySchedule?>(null) }
+    var calendarOptions by remember { mutableStateOf<List<SystemCalendarOption>?>(null) }
+
+    val calPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { res ->
+        val ok = res[Manifest.permission.READ_CALENDAR] == true && res[Manifest.permission.WRITE_CALENDAR] == true
+        if (ok) {
+            val cals = SystemCalendarSyncHelper.listWritableCalendars(context)
+            if (cals.isEmpty()) viewModel.showToast("未找到可写入的系统/Google 日历")
+            else calendarOptions = cals
+        } else {
+            viewModel.showToast("未授予日历权限，可改用「导出 .ics」")
+        }
+    }
+
+    fun onTriggerSystemCalSync() {
+        if (!SystemCalendarSyncHelper.hasCalendarPermission(context)) {
+            calPermLauncher.launch(arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR))
+        } else {
+            val cals = SystemCalendarSyncHelper.listWritableCalendars(context)
+            if (cals.isEmpty()) viewModel.showToast("未找到可写入的系统/Google 日历")
+            else calendarOptions = cals
+        }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -97,8 +128,11 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("推荐购票与激活时间表（共 ${result.recommendedPasses.size} 张）", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            TextButton(onClick = { viewModel.exportIcs() }) { Text("导出 .ics 日历") }
+                            Text("推荐购票时间表（${result.recommendedPasses.size} 张）", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Row {
+                                TextButton(onClick = { onTriggerSystemCalSync() }) { Text("同步系统日历", fontSize = 12.sp) }
+                                TextButton(onClick = { viewModel.exportIcs() }) { Text("导出.ics", fontSize = 12.sp) }
+                            }
                         }
                         result.recommendedPasses.forEachIndexed { idx, p ->
                             if (idx > 0) HorizontalDivider(Modifier.padding(vertical = 5.dp))
@@ -247,6 +281,30 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { editingDay = null }) { Text("关闭") } }
+        )
+    }
+
+    calendarOptions?.let { cals ->
+        AlertDialog(
+            onDismissRequest = { calendarOptions = null },
+            title = { Text("选择要同步的手机 / Google 日历") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("将同步全部已导入历史实乘记录 + 未来一年排期与购票提醒（自动去重）：", fontSize = 12.sp, color = Color(0xFF64748B))
+                    cals.forEach { cal ->
+                        val label = if (cal.isGoogle) "☁️ Google日历：${cal.displayName}" else "📅 本地日历：${cal.displayName}"
+                        FilledTonalButton(
+                            onClick = {
+                                viewModel.syncToSystemCalendar(cal.id, cal.displayName)
+                                calendarOptions = null
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text(label, fontSize = 12.sp) }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = { TextButton(onClick = { calendarOptions = null }) { Text("取消") } }
         )
     }
 }
