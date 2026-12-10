@@ -1,4 +1,4 @@
-const CACHE = 'shentie-ios-v1';
+const CACHE = 'shentie-ios-v1.8.5';
 const ASSETS = ['./', './index.html', './planner_web.js', './manifest.json', './apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)));
