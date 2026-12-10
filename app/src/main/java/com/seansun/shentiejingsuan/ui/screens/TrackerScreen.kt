@@ -727,7 +727,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                                 val near = com.seansun.shentiejingsuan.metro.ShenTieLocationGuard.queryNearestStationNow(context)
                                 if (near != null) {
                                     tempFrom = near.station
-                                    viewModel.showToast("已定位最近地铁站：${near.station}（约 ${near.distanceMeters}m）")
+                                    viewModel.showToast("已定位：${near.displayLabel}（约 ${near.distanceMeters}m）")
                                 } else {
                                     viewModel.showToast("请先在「规则设置」开启定位权限后再一键定位")
                                 }

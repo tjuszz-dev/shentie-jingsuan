@@ -35,6 +35,11 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -104,13 +109,32 @@ class MainActivity : ComponentActivity() {
 fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val toast by viewModel.toast.collectAsStateWithLifecycle()
+    val undoEvent by viewModel.undoEvent.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(toast) {
         toast?.let {
             Toast.makeText(context, it, Toast.LENGTH_SHORT).show()
             viewModel.clearToast()
         }
+    }
+
+    LaunchedEffect(undoEvent?.id) {
+        val ev = undoEvent ?: return@LaunchedEffect
+        snackbarHostState.currentSnackbarData?.dismiss()
+        val dismissJob = launch {
+            delay(3500)
+            snackbarHostState.currentSnackbarData?.dismiss()
+        }
+        val res = snackbarHostState.showSnackbar(
+            message = ev.label,
+            actionLabel = "撤销",
+            duration = SnackbarDuration.Indefinite
+        )
+        dismissJob.cancel()
+        if (res == SnackbarResult.ActionPerformed) viewModel.performUndo()
+        else viewModel.dismissUndo()
     }
 
     if (state.isLoading) {
@@ -145,6 +169,16 @@ fun ShenTieRoot(viewModel: AppViewModel, onExitApp: () -> Unit) {
     val titles = listOf("申铁精算 · 方案测算", "跟票与错刷纠偏", "购票排期与日历", "新规与隐私合规")
 
     Scaffold(
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = Color(0xFF0F172A),
+                    contentColor = Color.White,
+                    actionColor = Color(0xFF34D399)
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = { Text(titles[tab], fontWeight = FontWeight.Bold) },

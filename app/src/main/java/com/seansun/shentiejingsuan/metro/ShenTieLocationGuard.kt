@@ -56,6 +56,27 @@ object ShenTieLocationGuard {
     @Volatile
     private var appCtxRef: Context? = null
 
+    @Volatile
+    private var exitCatalog: com.seansun.shentiejingsuan.core.MetroExitCatalog? = null
+
+    private fun getExitCatalog(context: Context): com.seansun.shentiejingsuan.core.MetroExitCatalog? {
+        exitCatalog?.let { return it }
+        return runCatching {
+            context.resources.openRawResource(R.raw.shanghai_metro_exits).reader(Charsets.UTF_8).use { r ->
+                com.seansun.shentiejingsuan.core.MetroExitCatalog.read(
+                    r,
+                    com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork.allStations.toSet()
+                )
+            }
+        }.getOrNull()?.also { exitCatalog = it }
+    }
+
+    private fun resolveNearest(context: Context, lat: Double, lng: Double): NearestStationMatch? {
+        val cat = getExitCatalog(context)
+        val exitHit = cat?.nearest(lat, lng, maxDistanceMeters = 1200)
+        return exitHit ?: ShanghaiStationCoords.findNearestStation(lat, lng)
+    }
+
     private val listener = LocationListener { loc ->
         appCtxRef?.let { ctx -> handleLocation(ctx, loc) }
     }
@@ -82,7 +103,7 @@ object ShenTieLocationGuard {
             if (bestLoc == null || l.time > bestLoc!!.time) bestLoc = l
         }
         bestLoc?.let { loc ->
-            val match = ShanghaiStationCoords.findNearestStation(loc.latitude, loc.longitude)
+            val match = resolveNearest(context, loc.latitude, loc.longitude)
             if (match != null) {
                 latestNearest = match
                 return match
@@ -122,7 +143,7 @@ object ShenTieLocationGuard {
     }
 
     private fun handleLocation(context: Context, loc: Location) {
-        val match = ShanghaiStationCoords.findNearestStation(loc.latitude, loc.longitude) ?: return
+        val match = resolveNearest(context, loc.latitude, loc.longitude) ?: return
         latestNearest = match
 
         scope.launch {
@@ -159,9 +180,9 @@ object ShenTieLocationGuard {
                         lastAlertMs = nowMs
                         val isPass = next.payChoice == PayChoice.PASS
                         val title = if (isPass) {
-                            "🟢 已靠近 ${match.station}站 · 本趟请刷【计次票码】"
+                            "🟢 已靠近 ${match.displayLabel} · 本趟请刷【计次票码】"
                         } else {
-                            "🔵 已靠近 ${match.station}站 · 本趟请切【普通码 ¥${next.fareYuan}】"
+                            "🔵 已靠近 ${match.displayLabel} · 本趟请切【普通码 ¥${next.fareYuan}】"
                         }
                         val body = "${next.fromStation} → ${next.toStation}（¥${next.fareYuan}）· 点击直接亮码"
                         postGeoReminder(context, title, body)
@@ -196,14 +217,6 @@ object ShenTieLocationGuard {
     }
 
     private fun vibrateOnce(context: Context) {
-        runCatching {
-            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            vib?.vibrate(VibrationEffect.createOneShot(180L, VibrationEffect.DEFAULT_AMPLITUDE))
-        }
+        MetroHaptics.vibrateTicketReminder(context)
     }
 }

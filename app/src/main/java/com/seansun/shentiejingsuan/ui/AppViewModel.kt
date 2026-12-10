@@ -25,6 +25,12 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+data class UndoBannerEvent(
+    val id: Long = System.currentTimeMillis(),
+    val label: String,
+    val previousTracker: UserTrackerState
+)
+
 data class AppUiState(
     val isLoading: Boolean = true,
     val profile: CommuteProfile = CommuteProfile(),
@@ -38,6 +44,20 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _toast = MutableStateFlow<String?>(null)
     val toast: StateFlow<String?> = _toast.asStateFlow()
+
+    private val _undoEvent = MutableStateFlow<UndoBannerEvent?>(null)
+    val undoEvent: StateFlow<UndoBannerEvent?> = _undoEvent.asStateFlow()
+
+    fun dismissUndo() { _undoEvent.value = null }
+
+    fun performUndo() {
+        val ev = _undoEvent.value ?: return
+        _undoEvent.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.restoreTrackerSnapshot(ev.previousTracker)
+            syncSideEffects("已撤销：${ev.label}")
+        }
+    }
 
     val uiState: StateFlow<AppUiState> = combine(
         repo.profileFlow,
@@ -88,22 +108,28 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     fun recordExtraPassSwipe(reason: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val prev = repo.snapshot().second
             repo.recordExtraPassSwipe(reason)
-            syncSideEffects("已扣减 1 次次票并重算最优方案")
+            _undoEvent.value = UndoBannerEvent(label = "已扣减 1 次次票", previousTracker = prev)
+            syncSideEffects()
         }
     }
 
     fun recordAccidentalNormalSwipe(fare: Int) {
         viewModelScope.launch(Dispatchers.IO) {
+            val prev = repo.snapshot().second
             repo.recordAccidentalNormalSwipe(fare)
-            syncSideEffects("已记录误刷普通码 ${fare} 元，省下的次票已自动重排")
+            _undoEvent.value = UndoBannerEvent(label = "已记录误刷普通码 ¥$fare", previousTracker = prev)
+            syncSideEffects()
         }
     }
 
     fun consumeNormalRide(label: String) {
         viewModelScope.launch(Dispatchers.IO) {
+            val prev = repo.snapshot().second
             repo.consumeOnePassRide(label)
-            syncSideEffects("已扣减本趟次票")
+            _undoEvent.value = UndoBannerEvent(label = "已扣减本趟次票", previousTracker = prev)
+            syncSideEffects()
         }
     }
 

@@ -14,8 +14,14 @@ data class StationCoord(
 
 data class NearestStationMatch(
     val station: String,
-    val distanceMeters: Int
-)
+    val distanceMeters: Int,
+    val isExit: Boolean = false,
+    val exitCode: String? = null,
+    val exitNumberAmbiguous: Boolean = false
+) {
+    val displayLabel: String
+        get() = if (isExit && !exitCode.isNullOrBlank()) "${station}站 ${exitCode}号口" else "${station}站"
+}
 
 /**
  * 上海地铁 1～18 号线全网 310+ 站点离线 WGS-84 地理坐标库：
@@ -229,7 +235,7 @@ object ShanghaiStationCoords {
 
     val allCount: Int get() = coordsMap.size
 
-    fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Int {
+    fun preciseDistanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Double {
         val r = 6371000.0
         val dLat = Math.toRadians(lat2 - lat1)
         val dLng = Math.toRadians(lng2 - lng1)
@@ -237,7 +243,11 @@ object ShanghaiStationCoords {
             cos(Math.toRadians(lat1)) * cos(Math.toRadians(lat2)) *
             sin(dLng / 2) * sin(dLng / 2)
         val c = 2 * atan2(sqrt(a), sqrt(1 - a))
-        return (r * c).roundToInt()
+        return r * c
+    }
+
+    fun distanceMeters(lat1: Double, lng1: Double, lat2: Double, lng2: Double): Int {
+        return preciseDistanceMeters(lat1, lng1, lat2, lng2).roundToInt()
     }
 
     /**

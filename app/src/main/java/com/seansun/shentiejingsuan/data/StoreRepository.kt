@@ -252,6 +252,10 @@ class StoreRepository(private val appContext: Context) {
         }
     }
 
+    suspend fun restoreTrackerSnapshot(prev: UserTrackerState) {
+        updateTracker { prev }
+    }
+
     suspend fun clearTempTripOverride() {
         updateTracker { st ->
             st.copy(

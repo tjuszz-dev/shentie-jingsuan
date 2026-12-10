@@ -411,6 +411,7 @@ class ShenTieScreenSyncService : AccessibilityService() {
 
                 if (trk.hasActivePass && (trk.activePass?.isHalfRideInTransit == true || usedNormal == false)) {
                     repo.consumeOnePassRide(stName?.let { "${it}站读屏出站完结" } ?: "读屏识别出站扣次")
+                    MetroHaptics.vibrateExitConfirmed(applicationContext)
                     refreshAll(repo)
                 }
                 return@launch
@@ -546,15 +547,7 @@ class ShenTieScreenSyncService : AccessibilityService() {
     }
 
     private fun vibrateWarning() {
-        runCatching {
-            val vib = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                (getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager)?.defaultVibrator
-            } else {
-                @Suppress("DEPRECATION")
-                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-            }
-            vib?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 140, 80, 180), -1))
-        }
+        MetroHaptics.vibrateWrongScanAlert(applicationContext)
     }
 
     private fun triggerAlert(title: String, body: String) {
