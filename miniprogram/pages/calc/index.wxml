@@ -268,19 +268,4 @@
       </view>
     </block>
   </view>
-
-  <!-- App 自动同步增强版推荐卡片 -->
-  <view class="card app-promo" bindtap="onGetApp">
-    <view class="row-between">
-      <view style="font-size: 28rpx; font-weight: 800; color: #1E3A8A;">📱 推荐下载 App 自动同步版</view>
-      <view class="promo-cta">获取 App</view>
-    </view>
-    <view class="promo-points">
-      <text>自动同步次票余量</text>
-      <text>·</text>
-      <text>动态调整使用与购票方案</text>
-      <text>·</text>
-      <text>桌面小组件</text>
-    </view>
-  </view>
 </view>

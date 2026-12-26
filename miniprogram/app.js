@@ -1,5 +1,3 @@
-const APP_DOWNLOAD_URL = 'https://github.com/tjuszz-dev/shentie-jingsuan/releases';
-
 function createDefaultProfile() {
   return {
     userRole: 'COMMUTER', // COMMUTER(上班族) | STUDENT(学生) | TEACHER(老师)
@@ -54,9 +52,7 @@ function createDefaultProfile() {
 }
 
 App({
-  globalData: {
-    appDownloadUrl: APP_DOWNLOAD_URL
-  },
+  globalData: {},
   getProfile() {
     const saved = wx.getStorageSync('stjs_profile_v2');
     const def = createDefaultProfile();
@@ -89,25 +85,5 @@ App({
   },
   saveTracker(t) {
     wx.setStorageSync('stjs_tracker_v2', t);
-  },
-  copyAppLink() {
-    wx.setClipboardData({
-      data: APP_DOWNLOAD_URL,
-      success: () => {
-        wx.showModal({
-          title: 'App 下载链接已复制',
-          content: '请在手机浏览器粘贴打开下载 App 版：\n' + APP_DOWNLOAD_URL + '\n\n支持自动识别出站通知同步余次、桌面小组件防刷错、动态调整用票与购票方案。',
-          showCancel: false,
-          confirmText: '知道了'
-        });
-      },
-      fail: () => {
-        wx.showModal({
-          title: 'App 下载地址',
-          content: APP_DOWNLOAD_URL,
-          showCancel: false
-        });
-      }
-    });
   }
 });

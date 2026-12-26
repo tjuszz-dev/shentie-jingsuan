@@ -411,9 +411,6 @@ Page({
       fail: () => wx.showModal({ title: '方案结论', content: text, showCancel: false })
     });
   },
-  onGetApp() {
-    app.copyAppLink();
-  },
   goTracker() {
     wx.switchTab({ url: '/pages/tracker/index' });
   },

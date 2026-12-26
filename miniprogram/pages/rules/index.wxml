@@ -8,16 +8,6 @@
     <view class="rule-p">• 短期出差/旅游：单日票价超 18 元选一日票，三日超 45 元选三日票；市域机场线暂不适用地铁计次票。</view>
   </view>
 
-  <view class="card app-promo" bindtap="onGetApp">
-    <view class="row-between">
-      <view style="font-size: 28rpx; font-weight: 800; color: #1E3A8A;">📱 App 自动同步版</view>
-      <view style="background:#1D4ED8;color:#FFF;font-size:22rpx;font-weight:700;padding:6rpx 18rpx;border-radius:99rpx;">复制下载链接</view>
-    </view>
-    <view style="font-size: 24rpx; color: #3730A3; margin-top: 10rpx; line-height: 1.55;">
-      支持自动识别出站通知同步次票余量、负一屏小组件进站防刷错、变动实时调整次票使用与购买方案。
-    </view>
-  </view>
-
   <view class="card">
     <view class="section-title">说明与重置</view>
     <view class="rule-p">• 数据仅保存在设备本地缓存，不上传服务器；第三方个人测算工具，非官方出品，实际扣费以闸机为准。</view>

@@ -1,9 +1,6 @@
 const app = getApp();
 
 Page({
-  onGetApp() {
-    app.copyAppLink();
-  },
   onWipeAll() {
     wx.showModal({
       title: '确认重置？',

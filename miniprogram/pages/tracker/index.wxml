@@ -49,18 +49,7 @@
       </view>
     </view>
 
-    <!-- 2. App 自动同步推荐 -->
-    <view class="card app-promo" bindtap="onGetApp">
-      <view class="row-between">
-        <view style="font-size: 27rpx; font-weight: 800; color: #1E3A8A;">📱 免手动校准 · 用 App 自动同步版</view>
-        <view style="background:#1D4ED8;color:#FFF;font-size:22rpx;font-weight:700;padding:6rpx 18rpx;border-radius:99rpx;">获取 App</view>
-      </view>
-      <view style="font-size: 23rpx; color: #3730A3; margin-top: 8rpx;">
-        自动监听出站扣次同步余量，漏刷/多坐实时调整用票与次票购买方案
-      </view>
-    </view>
-
-    <!-- 3. 错刷与临时变动 -->
+    <!-- 2. 错刷与临时变动 -->
     <view class="card">
       <view class="section-title">变动重算</view>
       <view class="grid-2">

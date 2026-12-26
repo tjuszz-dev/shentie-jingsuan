@@ -108,9 +108,6 @@ Page({
   goCalc() {
     wx.switchTab({ url: '/pages/calc/index' });
   },
-  onGetApp() {
-    app.copyAppLink();
-  },
 
   mutateTracker(title, note, fn) {
     const t = app.getTracker();

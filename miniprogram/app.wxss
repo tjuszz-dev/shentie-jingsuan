@@ -16,10 +16,6 @@ page {
 .hero-green { background: linear-gradient(135deg, #065F46, #0D9488); color: #FFFFFF; }
 .hero-empty { background: linear-gradient(135deg, #334155, #1E293B); color: #FFFFFF; }
 .hero-dark { background: #0F172A; color: #FFFFFF; }
-.app-promo {
-  background: linear-gradient(135deg, #EEF2FF, #E0E7FF);
-  border: 2rpx solid #C7D2FE;
-}
 .section-title { font-size: 29rpx; font-weight: 700; margin-bottom: 14rpx; color: #0F172A; }
 .sub-text { font-size: 23rpx; color: #64748B; }
 .row-between { display: flex; justify-content: space-between; align-items: center; }
