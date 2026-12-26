@@ -161,6 +161,27 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun addPlannedLeave(startDate: String, endDate: String, note: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.addPlannedLeave(startDate, endDate, note)
+            syncSideEffects("已添加休假区间 $startDate 至 $endDate 并重算")
+        }
+    }
+
+    fun removePlannedLeave(leave: com.seansun.shentiejingsuan.core.PlannedLeave) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.removePlannedLeave(leave)
+            syncSideEffects("已移除休假区间并重算")
+        }
+    }
+
+    fun recordServiceDeskCancellation(station: String, note: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repo.recordServiceDeskCancellation(station, note)
+            syncSideEffects("已记入「服务台撤销台账」（0 损失，不扣次）")
+        }
+    }
+
     fun setTempTripOverride(fromStation: String, toStation: String) {
         viewModelScope.launch(Dispatchers.IO) {
             val est = com.seansun.shentiejingsuan.core.ShanghaiMetroNetwork.estimateFare(fromStation, toStation)

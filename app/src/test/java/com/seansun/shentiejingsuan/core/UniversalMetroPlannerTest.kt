@@ -302,4 +302,47 @@ class UniversalMetroPlannerTest {
         assertTrue(ChinaHolidayCalendar.holidays2027.contains("2026-02-15"))
         assertTrue(ChinaHolidayCalendar.makeupWorkdays2027.contains("2026-02-14"))
     }
+
+    @Test
+    fun official415FareTable_plannedLeavesAndExtraTripPreview_workAccurately() {
+        // 1. 415站官方精确站对表 & 新旧站名自动映射
+        assertEquals(8, ShanghaiMetroFares.offlinePrice("白银路", "陕西南路"))
+        assertEquals(3, ShanghaiMetroFares.offlinePrice("人民广场", "陆家嘴"))
+        assertEquals(ShanghaiMetroFares.offlinePrice("东昌路", "徐泾东"), ShanghaiMetroFares.offlinePrice("浦东南路（2号线）", "国家会展中心"))
+
+        // 2. 连续请假/出差区间自动跳过工作日
+        val profile = CommuteProfile(homeStation = "白银路", workStation = "陕西南路", fareCommute = 8)
+        val noLeave = UniversalMetroPlanner.calculate(profile, UserTrackerState(), LocalDateTime.of(2026, 12, 26, 9, 0))
+        val withLeave = UniversalMetroPlanner.calculate(
+            profile,
+            UserTrackerState(plannedLeaves = listOf(PlannedLeave("2027-03-01", "2027-03-19", "出差"))),
+            LocalDateTime.of(2026, 12, 26, 9, 0)
+        )
+        assertTrue("19天连续出差应大幅减少未来总趟数", withLeave.totalTrips <= noLeave.totalTrips - 24)
+
+        // 3. 独立「临时加乘测算」：
+        // (a) 余次紧张时（20次 < 到期前28趟8元通勤）：3元短途推荐切普通码，8元长途推荐计次票
+        val scarceTracker = UserTrackerState(
+            hasActivePass = true,
+            activePass = ActivePassRecord(
+                tierRides = 45, priceYuan = 210, isActivated = true,
+                activatedDate = "2026-12-20", expiryDate = "2027-01-19",
+                remainingRides = 20, remainingHalfRides = 40
+            )
+        )
+        val pShortScarce = UniversalMetroPlanner.previewExtraTrip(profile, scarceTracker, LocalDateTime.of(2026, 12, 26, 10, 0), "陕西南路", "静安寺")
+        assertEquals(3, pShortScarce.fareYuan)
+        assertFalse("余次紧张时，3元临时加乘应推荐切普通码", pShortScarce.recommendPass)
+
+        // (b) 余次富余时（35次 > 到期前28趟）：3元短途自动触发临期清仓，推荐用免费富余次票白坐
+        val surplusTracker = scarceTracker.copy(
+            activePass = scarceTracker.activePass!!.copy(remainingRides = 35, remainingHalfRides = 70)
+        )
+        val pShortSurplus = UniversalMetroPlanner.previewExtraTrip(profile, surplusTracker, LocalDateTime.of(2026, 12, 26, 10, 0), "陕西南路", "静安寺")
+        assertTrue("余次富余时，3元短途应推荐用免费临期次票白坐", pShortSurplus.recommendPass)
+
+        val pLong = UniversalMetroPlanner.previewExtraTrip(profile, surplusTracker, LocalDateTime.of(2026, 12, 26, 10, 0), "白银路", "陕西南路")
+        assertEquals(8, pLong.fareYuan)
+        assertTrue("8元临时加乘应推荐计次票", pLong.recommendPass)
+    }
 }

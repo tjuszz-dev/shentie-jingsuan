@@ -71,6 +71,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
     var showMisNormalDialog by remember { mutableStateOf(false) }
     var showTempTripDialog by remember { mutableStateOf(false) }
     var showTimetableDialog by remember { mutableStateOf(false) }
+    var showExtraTripDialog by remember { mutableStateOf(false) }
 
     val now = LocalDateTime.now()
     val nextTrip = result.trips.firstOrNull {
@@ -422,6 +423,11 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                         ) { Text("今天临时加班通勤", fontSize = 13.sp) }
                     }
 
+                    FilledTonalButton(
+                        onClick = { showExtraTripDialog = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("➕ 独立测算「临时加乘一趟」刷次票还是普通码", fontSize = 12.sp) }
+
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -614,9 +620,12 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = {
+                    viewModel.recordServiceDeskCancellation(
+                        nextTrip?.fromStation ?: "站厅服务中心",
+                        "错刷计次票后找人工取消进站"
+                    )
                     showMisPassDialog = false
-                    viewModel.showToast("找人工取消进站后无需重算")
-                }) { Text("我先去找人工") }
+                }) { Text("已找人工取消(记台账)") }
             }
         )
     }
@@ -660,9 +669,12 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
             },
             dismissButton = {
                 TextButton(onClick = {
+                    viewModel.recordServiceDeskCancellation(
+                        nextTrip?.fromStation ?: "站厅服务中心",
+                        "误刷普通码后找人工取消进站"
+                    )
                     showMisNormalDialog = false
-                    viewModel.showToast("找人工取消进站后无需重算")
-                }) { Text("我先去找人工") }
+                }) { Text("已找人工取消(记台账)") }
             }
         )
     }
@@ -777,5 +789,114 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
             initialStation = nextTrip?.fromStation ?: profile.homeStation.ifBlank { "人民广场" },
             onClose = { showTimetableDialog = false }
         )
+    }
+
+    if (showExtraTripDialog) {
+        var exFrom by remember { mutableStateOf(nextTrip?.fromStation ?: profile.homeStation.ifBlank { "人民广场" }) }
+        var exTo by remember { mutableStateOf("静安寺") }
+        var pickingEx by remember { mutableStateOf<String?>(null) }
+        var exQuery by remember { mutableStateOf("") }
+        val preview = remember(exFrom, exTo, profile, tracker) {
+            com.seansun.shentiejingsuan.core.UniversalMetroPlanner.previewExtraTrip(
+                profile = profile,
+                tracker = tracker,
+                now = LocalDateTime.now(),
+                fromStation = exFrom,
+                toStation = exTo
+            )
+        }
+
+        if (pickingEx != null) {
+            val matches = remember(exQuery) {
+                if (exQuery.isBlank()) ShanghaiMetroNetwork.allStations.take(40)
+                else ShanghaiMetroNetwork.allStations.filter { it.contains(exQuery.trim(), ignoreCase = true) }.take(40)
+            }
+            AlertDialog(
+                onDismissRequest = { pickingEx = null; exQuery = "" },
+                title = { Text(if (pickingEx == "FROM") "选择加乘起点站" else "选择加乘终点站") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = exQuery,
+                            onValueChange = { exQuery = it },
+                            label = { Text("输入站名搜索") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Column(
+                            modifier = Modifier
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            matches.forEach { st ->
+                                Text(
+                                    text = st,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            if (pickingEx == "FROM") exFrom = st else exTo = st
+                                            pickingEx = null
+                                            exQuery = ""
+                                        }
+                                        .padding(vertical = 10.dp, horizontal = 4.dp)
+                                )
+                                HorizontalDivider(color = Color(0xFFF1F5F9))
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = { TextButton(onClick = { pickingEx = null; exQuery = "" }) { Text("返回") } }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { showExtraTripDialog = false },
+                title = { Text("临时加乘一趟 · 最优刷码测算") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("不改动常规通勤计划，单独测算今天临时多坐一趟该刷计次票还是普通码：", fontSize = 12.sp, color = Color(0xFF64748B))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = { pickingEx = "FROM" }, modifier = Modifier.weight(1f)) {
+                                Text("起点：$exFrom", fontSize = 12.sp, maxLines = 1)
+                            }
+                            OutlinedButton(onClick = { pickingEx = "TO" }, modifier = Modifier.weight(1f)) {
+                                Text("终点：$exTo", fontSize = 12.sp, maxLines = 1)
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    if (preview.recommendPass) Color(0xFFDCFCE7) else Color(0xFFDBEAFE),
+                                    RoundedCornerShape(10.dp)
+                                )
+                                .padding(12.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "官方精确单程票价：¥${preview.fareYuan}（${preview.routeSummary}）",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF0F172A)
+                                )
+                                Text(
+                                    text = preview.advice,
+                                    fontSize = 12.sp,
+                                    color = if (preview.recommendPass) Color(0xFF166534) else Color(0xFF1E40AF)
+                                )
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(onClick = {
+                        showExtraTripDialog = false
+                        MetroQuickLauncher.launchMetroWithTip(context, profile, nextTrip)
+                    }) { Text("去亮码") }
+                },
+                dismissButton = { TextButton(onClick = { showExtraTripDialog = false }) { Text("关闭") } }
+            )
+        }
     }
 }

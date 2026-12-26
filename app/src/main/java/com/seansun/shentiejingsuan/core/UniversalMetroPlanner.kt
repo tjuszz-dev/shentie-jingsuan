@@ -55,13 +55,21 @@ object ChinaHolidayCalendar {
     fun isWorkday(
         date: LocalDate,
         profile: CommuteProfile,
-        overrides: Map<String, DayWorkOverride>
+        overrides: Map<String, DayWorkOverride>,
+        plannedLeaves: List<PlannedLeave> = emptyList()
     ): DayCheckResult {
         val ds = date.toString()
         when (overrides[ds]) {
             DayWorkOverride.FORCE_WORKDAY -> return DayCheckResult(true, "临时加班")
             DayWorkOverride.FORCE_REST -> return DayCheckResult(false, "请假/休息")
             else -> {}
+        }
+
+        val hitLeave = plannedLeaves.firstOrNull {
+            it.startDate.isNotBlank() && it.endDate.isNotBlank() && ds >= it.startDate && ds <= it.endDate
+        }
+        if (hitLeave != null) {
+            return DayCheckResult(false, hitLeave.note.ifBlank { "计划休假" })
         }
 
         val sb = profile.studentBreaks
@@ -151,6 +159,81 @@ object ChinaHolidayCalendar {
 }
 
 object UniversalMetroPlanner {
+
+    data class ExtraTripPreviewResult(
+        val fromStation: String,
+        val toStation: String,
+        val fareYuan: Int,
+        val routeSummary: String,
+        val recommendPass: Boolean,
+        val passTotalDeltaYuan: Double,
+        val qrTotalDeltaYuan: Double,
+        val savingYuan: Double,
+        val advice: String
+    )
+
+    /**
+     * 独立「临时加乘测算」：不替换原通勤计划，单独对比今天多坐一趟 A→B 用计次票 vs 用普通码的未来一年总花费差额。
+     */
+    fun previewExtraTrip(
+        profile: CommuteProfile,
+        tracker: UserTrackerState,
+        now: LocalDateTime,
+        fromStation: String,
+        toStation: String
+    ): ExtraTripPreviewResult {
+        val est = ShanghaiMetroNetwork.estimateFare(fromStation, toStation)
+        val fare = est.fareYuan
+        val base = calculate(profile, tracker, now)
+        val qrEff = (fare.toDouble() - profile.qrPromoDiscountYuan.coerceAtLeast(0.0)).coerceAtLeast(0.0)
+        val ap = if (tracker.hasActivePass) tracker.activePass else null
+
+        if (ap == null || ap.wholeRidesForPlanning <= 0 || now.toLocalDate().isAfter(LocalDate.parse(ap.expiryDate))) {
+            return ExtraTripPreviewResult(
+                fromStation = fromStation,
+                toStation = toStation,
+                fareYuan = fare,
+                routeSummary = est.routeSummary,
+                recommendPass = false,
+                passTotalDeltaYuan = qrEff,
+                qrTotalDeltaYuan = qrEff,
+                savingYuan = 0.0,
+                advice = "当前无可用计次票，本趟临时加乘请直接刷普通单人码（¥$fare）。"
+            )
+        }
+
+        val afterPassTracker = tracker.copy(
+            activePass = ap.withHalfRides((ap.effectiveHalfRides - 2).coerceAtLeast(0))
+        )
+        val afterPassPlan = calculate(profile, afterPassTracker, now)
+        val rawDpDelta = (afterPassPlan.futureComboCostYuan - base.futureComboCostYuan).coerceAtLeast(0.0)
+        val hasSurplusOnCurrentPass = (base.activeDiagnostics?.surplusWastedRides ?: 0) > 0
+        val effectivePassMarginal = if (hasSurplusOnCurrentPass) {
+            rawDpDelta
+        } else {
+            maxOf(rawDpDelta, ap.priceYuan.toDouble() / ap.tierRides.coerceAtLeast(1))
+        }
+        val passDelta = Math.round(effectivePassMarginal * 10.0) / 10.0
+        val qrDelta = Math.round(qrEff * 10.0) / 10.0
+        val recPass = passDelta < qrDelta - 0.05
+        val saving = Math.round(kotlin.math.abs(qrDelta - passDelta) * 10.0) / 10.0
+        val advice = if (recPass) {
+            "🟢 推荐刷【计次票码】！消耗 1 次后对后续影响仅 ¥$passDelta，比刷普通码（¥$qrDelta）省 ¥$saving。"
+        } else {
+            "🔵 推荐切【普通单人码 ¥$fare】！若扣计次票将导致后续补票多花 ¥$passDelta，切普通码反而省 ¥$saving。"
+        }
+        return ExtraTripPreviewResult(
+            fromStation = fromStation,
+            toStation = toStation,
+            fareYuan = fare,
+            routeSummary = est.routeSummary,
+            recommendPass = recPass,
+            passTotalDeltaYuan = passDelta,
+            qrTotalDeltaYuan = qrDelta,
+            savingYuan = saving,
+            advice = advice
+        )
+    }
 
     /**
      * 实时前向精算入口：始终从当前时刻 `now` 开始，向未来滚动精算整整 365 天（跳过今日已过时段的行程，过去不可变更）。
@@ -243,7 +326,7 @@ object UniversalMetroPlanner {
         val homeLabel = profile.homeStation.ifBlank { "起点站" }
         val workLabel = profile.workStation.ifBlank { "终点站" }
         while (!d.isAfter(planEnd)) {
-            val dayCheck = ChinaHolidayCalendar.isWorkday(d, profile, tracker.dayWorkOverrides)
+            val dayCheck = ChinaHolidayCalendar.isWorkday(d, profile, tracker.dayWorkOverrides, tracker.plannedLeaves)
             val work = dayCheck.isWorkday
             val note = dayCheck.note
             val leg = dayCheck.leg

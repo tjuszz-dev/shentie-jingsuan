@@ -256,6 +256,42 @@ class StoreRepository(private val appContext: Context) {
         updateTracker { prev }
     }
 
+    suspend fun addPlannedLeave(startDate: String, endDate: String, note: String) {
+        updateTracker { st ->
+            val item = com.seansun.shentiejingsuan.core.PlannedLeave(startDate, endDate, note.trim())
+            val next = (st.plannedLeaves + item).distinctBy { "${it.startDate}_${it.endDate}" }.sortedBy { it.startDate }
+            st.copy(
+                plannedLeaves = next,
+                logs = addLog(st.logs, "新增休假区间 $startDate~$endDate", note.ifBlank { "已跳过该段通勤并重算购票日" })
+            )
+        }
+    }
+
+    suspend fun removePlannedLeave(leave: com.seansun.shentiejingsuan.core.PlannedLeave) {
+        updateTracker { st ->
+            st.copy(
+                plannedLeaves = st.plannedLeaves.filterNot { it == leave },
+                logs = addLog(st.logs, "删除休假区间 ${leave.startDate}~${leave.endDate}", "已恢复默认作息并重算")
+            )
+        }
+    }
+
+    suspend fun recordServiceDeskCancellation(station: String, note: String) {
+        updateTracker { st ->
+            val now = java.time.LocalDateTime.now()
+            val entry = com.seansun.shentiejingsuan.core.ServiceDeskExit(
+                date = now.toLocalDate().toString(),
+                time = now.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")),
+                station = station.ifBlank { "站厅服务中心" },
+                note = note
+            )
+            st.copy(
+                serviceDeskExits = (listOf(entry) + st.serviceDeskExits).take(40),
+                logs = addLog(st.logs, "服务台撤销进站（0损失）", "${entry.station} · $note（不扣次不计费）")
+            )
+        }
+    }
+
     suspend fun clearTempTripOverride() {
         updateTracker { st ->
             st.copy(

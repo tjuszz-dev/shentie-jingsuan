@@ -29,6 +29,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -86,6 +87,7 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
     val context = LocalContext.current
     var editingDay by remember { mutableStateOf<DaySchedule?>(null) }
     var calendarOptions by remember { mutableStateOf<List<SystemCalendarOption>?>(null) }
+    var showLeaveDialog by remember { mutableStateOf(false) }
 
     val calPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -182,7 +184,28 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
                         OutlinedButton(onClick = { if (safeIdx < months.size - 1) monthIdx = safeIdx + 1 }, enabled = safeIdx < months.size - 1) { Text("下一月") }
                     }
                     Spacer(Modifier.height(6.dp))
-                    Text("提示：点击下方任意日期可标记「请假不通勤」或「临时加班」，购票日期自动联动调整。", fontSize = 11.sp, color = Color(0xFF64748B))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("点击下方日期单日调休，或批量添加连续休假：", fontSize = 11.sp, color = Color(0xFF64748B), modifier = Modifier.weight(1f))
+                        TextButton(onClick = { showLeaveDialog = true }) {
+                            Text("批量请假/出差(${state.tracker.plannedLeaves.size})", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    if (state.tracker.plannedLeaves.isNotEmpty()) {
+                        state.tracker.plannedLeaves.forEach { lv ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("🏖️ ${lv.startDate} ~ ${lv.endDate} ${lv.note}", fontSize = 11.sp, color = Color(0xFF0F766E))
+                                TextButton(onClick = { viewModel.removePlannedLeave(lv) }) { Text("删除", fontSize = 11.sp) }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -305,6 +328,38 @@ fun ScheduleTabScreen(state: AppUiState, viewModel: AppViewModel) {
             },
             confirmButton = {},
             dismissButton = { TextButton(onClick = { calendarOptions = null }) { Text("取消") } }
+        )
+    }
+
+    if (showLeaveDialog) {
+        val today = java.time.LocalDate.now()
+        var startStr by remember { mutableStateOf(today.plusDays(1).toString()) }
+        var endStr by remember { mutableStateOf(today.plusDays(5).toString()) }
+        var noteStr by remember { mutableStateOf("年假/出差") }
+        AlertDialog(
+            onDismissRequest = { showLeaveDialog = false },
+            title = { Text("添加连续请假 / 出差区间") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("整段区间将自动跳过通勤，并重新规划购票日与退票止损：", fontSize = 12.sp, color = Color(0xFF64748B))
+                    OutlinedTextField(value = startStr, onValueChange = { startStr = it.trim() }, label = { Text("开始日期 (YYYY-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(value = endStr, onValueChange = { endStr = it.trim() }, label = { Text("结束日期 (YYYY-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(value = noteStr, onValueChange = { noteStr = it }, label = { Text("备注（如：年假、出差）") }, singleLine = true)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val s = runCatching { java.time.LocalDate.parse(startStr) }.getOrNull()
+                    val e = runCatching { java.time.LocalDate.parse(endStr) }.getOrNull()
+                    if (s == null || e == null || e.isBefore(s)) {
+                        viewModel.showToast("请输入有效的起止日期 (YYYY-MM-DD)")
+                    } else {
+                        viewModel.addPlannedLeave(s.toString(), e.toString(), noteStr)
+                        showLeaveDialog = false
+                    }
+                }) { Text("保存并重算") }
+            },
+            dismissButton = { TextButton(onClick = { showLeaveDialog = false }) { Text("取消") } }
         )
     }
 }

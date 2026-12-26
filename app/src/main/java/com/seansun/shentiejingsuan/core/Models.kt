@@ -235,6 +235,21 @@ data class ImportedMetroTrip(
 )
 
 @Serializable
+data class PlannedLeave(
+    val startDate: String,
+    val endDate: String,
+    val note: String = ""
+)
+
+@Serializable
+data class ServiceDeskExit(
+    val date: String,
+    val time: String,
+    val station: String,
+    val note: String
+)
+
+@Serializable
 data class TempTripOverride(
     val date: String,
     val fromStation: String,
@@ -251,6 +266,8 @@ data class UserTrackerState(
     val lastMetroSyncSummary: String? = null,
     val capturedMetroNotifications: List<AdjustmentLog> = emptyList(),
     val dayWorkOverrides: Map<String, DayWorkOverride> = emptyMap(),
+    val plannedLeaves: List<PlannedLeave> = emptyList(),
+    val serviceDeskExits: List<ServiceDeskExit> = emptyList(),
     val tempTripOverride: TempTripOverride? = null,
     val importedGateRecords: List<ImportedGateRecord> = emptyList(),
     val importedTrips: List<ImportedMetroTrip> = emptyList(),

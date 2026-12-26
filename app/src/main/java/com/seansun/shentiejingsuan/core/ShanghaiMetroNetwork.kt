@@ -192,7 +192,7 @@ object ShanghaiMetroNetwork {
 
         val cleanKm = (rawDist - transfers.size * 0.02).coerceAtLeast(1.0)
         val roundedKm = Math.round(cleanKm * 10.0) / 10.0
-        val fare = fareFromDistanceKm(cleanKm)
+        val fare = ShanghaiMetroFares.offlinePrice(from, to) ?: fareFromDistanceKm(cleanKm)
 
         val summary = if (transfers.isEmpty()) {
             "${distinctLines.firstOrNull() ?: ""}直达（约 ${roundedKm}km）"

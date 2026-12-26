@@ -13,8 +13,8 @@ android {
         applicationId = "com.seansun.shentiejingsuan"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2036
-        versionName = "2.0.36"
+        versionCode = 2100
+        versionName = "2.1.0"
 
         ndk {
             // 小米应用商店要求支持 64 位架构 arm64-v8a
