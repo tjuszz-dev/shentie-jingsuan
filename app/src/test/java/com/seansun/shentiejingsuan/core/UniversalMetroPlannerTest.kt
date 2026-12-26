@@ -284,4 +284,22 @@ class UniversalMetroPlannerTest {
         assertFalse(trips[1].isPass)
         assertEquals(4, trips[1].fareYuan)
     }
+
+    @Test
+    fun railTimetableAndOfficial2026Holidays_parseAccurately() {
+        val sample = """
+            # 2026-12-26	https://m.shmetro.com/
+            S	1	陕西南路	往富锦路	05:31	22:56	0	0	88
+            E	1	常熟路	陕西南路	120
+        """.trimIndent()
+        val tt = com.seansun.shentiejingsuan.metro.RailTimetable.read(sample.reader())
+        assertEquals("2026-12-26", tt.date)
+        assertEquals(1, tt.windows.size)
+        assertEquals("00:24", tt.windows.first().extendedLast)
+        assertEquals(1, tt.initialLine("陕西南路"))
+
+        // 2026 春节与调休补班验证
+        assertTrue(ChinaHolidayCalendar.holidays2027.contains("2026-02-15"))
+        assertTrue(ChinaHolidayCalendar.makeupWorkdays2027.contains("2026-02-14"))
+    }
 }

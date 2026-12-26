@@ -70,6 +70,7 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
     var showMisPassDialog by remember { mutableStateOf(false) }
     var showMisNormalDialog by remember { mutableStateOf(false) }
     var showTempTripDialog by remember { mutableStateOf(false) }
+    var showTimetableDialog by remember { mutableStateOf(false) }
 
     val now = LocalDateTime.now()
     val nextTrip = result.trips.firstOrNull {
@@ -115,6 +116,15 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                                         .padding(horizontal = 6.dp, vertical = 2.dp)
                                 )
                             }
+                            Text(
+                                text = "首末班",
+                                color = Color(0xFF34D399),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clickable { showTimetableDialog = true }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                             Text(
                                 text = "临时改站",
                                 color = Color(0xFF60A5FA),
@@ -760,5 +770,12 @@ fun TrackerScreen(state: AppUiState, viewModel: AppViewModel) {
                 }
             )
         }
+    }
+
+    if (showTimetableDialog) {
+        TimetableDialog(
+            initialStation = nextTrip?.fromStation ?: profile.homeStation.ifBlank { "人民广场" },
+            onClose = { showTimetableDialog = false }
+        )
     }
 }

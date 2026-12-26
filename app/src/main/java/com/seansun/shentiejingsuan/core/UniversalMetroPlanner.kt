@@ -12,6 +12,15 @@ object ChinaHolidayCalendar {
     data class HolidayBlock(val name: String, val start: LocalDate, val end: LocalDate)
 
     val blocks2027 = listOf(
+        // 2026 官方法定节假日（国办发明电〔2025〕7号）
+        HolidayBlock("元旦", LocalDate.parse("2026-01-01"), LocalDate.parse("2026-01-03")),
+        HolidayBlock("春节", LocalDate.parse("2026-02-15"), LocalDate.parse("2026-02-23")),
+        HolidayBlock("清明", LocalDate.parse("2026-04-04"), LocalDate.parse("2026-04-06")),
+        HolidayBlock("劳动节", LocalDate.parse("2026-05-01"), LocalDate.parse("2026-05-05")),
+        HolidayBlock("端午", LocalDate.parse("2026-06-19"), LocalDate.parse("2026-06-21")),
+        HolidayBlock("中秋", LocalDate.parse("2026-09-25"), LocalDate.parse("2026-09-27")),
+        HolidayBlock("国庆", LocalDate.parse("2026-10-01"), LocalDate.parse("2026-10-07")),
+        // 2027 官方法定节假日（国办发明电〔2026〕10号）
         HolidayBlock("元旦", LocalDate.parse("2027-01-01"), LocalDate.parse("2027-01-03")),
         HolidayBlock("春节", LocalDate.parse("2027-02-05"), LocalDate.parse("2027-02-13")),
         HolidayBlock("清明", LocalDate.parse("2027-04-03"), LocalDate.parse("2027-04-05")),
@@ -31,6 +40,9 @@ object ChinaHolidayCalendar {
     }
 
     val makeupWorkdays2027: Set<String> = setOf(
+        // 2026 调休补班
+        "2026-01-04", "2026-02-14", "2026-02-28", "2026-05-09", "2026-09-20", "2026-10-10",
+        // 2027 调休补班
         "2027-01-31", "2027-02-14", "2027-05-08", "2027-09-26", "2027-10-09"
     )
 
